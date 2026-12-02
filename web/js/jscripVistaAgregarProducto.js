@@ -9,11 +9,6 @@ let categorias = [];
 
 /* ── INIT ─────────────────────────────────────────────────────── */
 document.addEventListener("DOMContentLoaded", async () => {
-    await verificarSesionAdmin();
-    await Promise.all([cargarCategorias(), cargarProductos()]);
-    await cargarVentas();
-    await cargarEstadisticas();
-
     document.getElementById("searchProduct")?.addEventListener("input", renderProductos);
     document.getElementById("filterCategory")?.addEventListener("change", renderProductos);
     document.getElementById("sortProducts")?.addEventListener("change", renderProductos);
@@ -34,6 +29,9 @@ document.addEventListener("DOMContentLoaded", async () => {
                 cargarEstadisticas();
         });
     });
+    await verificarSesionAdmin();
+    await cargarCategorias();
+    await cargarProductos();
 });
 
 /* ── SESIÓN ───────────────────────────────────────────────────── */
