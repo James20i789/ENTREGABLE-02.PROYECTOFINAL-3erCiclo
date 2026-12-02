@@ -1,42 +1,61 @@
-/*
- * Click nbfs://nbhost/SystemFileSystem/Templates/Licenses/license-default.txt to change this license
- * Click nbfs://nbhost/SystemFileSystem/Templates/Classes/Class.java to edit this template
- */
 package Util;
 
+import java.nio.charset.StandardCharsets;
+import java.security.GeneralSecurityException;
 import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
+import java.security.SecureRandom;
+import java.util.HexFormat;
+import javax.crypto.SecretKeyFactory;
+import javax.crypto.spec.PBEKeySpec;
 
-/**
- *
- * @author ElBatan
- */
-public class PasswordUtil {
-     public static String hashSHA256(String textoPlano) {
+public final class PasswordUtil {
+    private static final String PREFIJO = "pbkdf2-sha256";
+    private static final int ITERACIONES = 600_000;
+    private static final HexFormat HEX = HexFormat.of();
+    private static final SecureRandom ALEATORIO = new SecureRandom();
+
+    private PasswordUtil() {}
+
+    public static String generar(String password) {
+        byte[] sal = new byte[16];
+        ALEATORIO.nextBytes(sal);
+        return PREFIJO + "$" + ITERACIONES + "$" + HEX.formatHex(sal)
+                + "$" + HEX.formatHex(derivar(password, sal, ITERACIONES));
+    }
+
+    public static boolean esLegado(String hash) {
+        return hash != null && hash.matches("[0-9a-fA-F]{64}");
+    }
+
+    public static boolean verificar(String password, String hash) {
+        if (hash == null) return false;
         try {
-            MessageDigest md = MessageDigest.getInstance("SHA-256");
-            byte[] hashBytes = md.digest(textoPlano.getBytes("UTF-8"));
- 
-            StringBuilder sb = new StringBuilder();
-            for (byte b : hashBytes) {
-                String hex = Integer.toHexString(0xff & b);
-                if (hex.length() == 1) {
-                    sb.append('0');
-                }
-                sb.append(hex);
+            if (esLegado(hash)) {
+                byte[] legado = MessageDigest.getInstance("SHA-256")
+                        .digest(password.getBytes(StandardCharsets.UTF_8));
+                return MessageDigest.isEqual(legado, HEX.parseHex(hash));
             }
-            return sb.toString();
- 
-        } catch (NoSuchAlgorithmException | java.io.UnsupportedEncodingException e) {
-            throw new RuntimeException("Error al generar el hash de la contraseña", e);
+            String[] partes = hash.split("\\$", -1);
+            if (partes.length != 4 || !PREFIJO.equals(partes[0])) return false;
+            int iteraciones = Integer.parseInt(partes[1]);
+            if (iteraciones <= 0 || iteraciones > 2_000_000) return false;
+            return MessageDigest.isEqual(derivar(password, HEX.parseHex(partes[2]), iteraciones),
+                    HEX.parseHex(partes[3]));
+        } catch (IllegalArgumentException e) {
+            return false;
+        } catch (GeneralSecurityException e) {
+            throw new IllegalStateException("No se pudo verificar la contraseña", e);
         }
     }
- 
-    /**
-     * Compara una contraseña en texto plano contra un hash almacenado.
-     */
-    public static boolean verificar(String textoPlano, String hashGuardado) {
-        String hashCalculado = hashSHA256(textoPlano);
-        return hashCalculado.equalsIgnoreCase(hashGuardado);
+
+    private static byte[] derivar(String password, byte[] sal, int iteraciones) {
+        PBEKeySpec clave = new PBEKeySpec(password.toCharArray(), sal, iteraciones, 256);
+        try {
+            return SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256").generateSecret(clave).getEncoded();
+        } catch (GeneralSecurityException e) {
+            throw new IllegalStateException("No se pudo proteger la contraseña", e);
+        } finally {
+            clave.clearPassword();
+        }
     }
 }

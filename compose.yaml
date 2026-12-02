@@ -1,0 +1,43 @@
+services:
+  db:
+    image: mysql:8.4
+    restart: unless-stopped
+    environment:
+      MYSQL_DATABASE: el_batan
+      MYSQL_USER: el_batan
+      MYSQL_PASSWORD: ${DB_PASSWORD:?Define DB_PASSWORD en .env}
+      MYSQL_ROOT_PASSWORD: ${DB_ROOT_PASSWORD:?Define DB_ROOT_PASSWORD en .env}
+    volumes:
+      - mysql:/var/lib/mysql
+      - ./db/001-esquema.sql:/docker-entrypoint-initdb.d/001-esquema.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "MYSQL_PWD=\"$$MYSQL_PASSWORD\" mysql --protocol=tcp -h 127.0.0.1 -u \"$$MYSQL_USER\" \"$$MYSQL_DATABASE\" -e 'SELECT id_rol FROM rol LIMIT 1' >/dev/null"]
+      interval: 5s
+      timeout: 4s
+      retries: 20
+      start_period: 15s
+
+  app:
+    build: .
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DB_URL: "jdbc:mysql://db:3306/el_batan?connectionTimeZone=SERVER&allowPublicKeyRetrieval=true"
+      DB_USER: el_batan
+      DB_PASSWORD: ${DB_PASSWORD:?Define DB_PASSWORD en .env}
+    ports:
+      - "127.0.0.1:${APP_PORT:-3000}:8080"
+    volumes:
+      - imagenes:/var/lib/el-batan/imagenes
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8080/api/health"]
+      interval: 5s
+      timeout: 4s
+      retries: 15
+      start_period: 15s
+
+volumes:
+  mysql:
+  imagenes:

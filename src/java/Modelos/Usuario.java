@@ -11,7 +11,7 @@ public class Usuario {
     private int idUsuario;
     private String nombre;
     private String correo;
-    private String password;
+    private transient String password;
     private String direccion;
     private int idRol;
     private String nombreRol; // se llena al hacer JOIN con la tabla rol

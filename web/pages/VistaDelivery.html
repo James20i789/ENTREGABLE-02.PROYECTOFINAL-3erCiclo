@@ -5,8 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
   <title>Panel Delivery - EL BATÁN</title>
 
-  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet"/>
-  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.1/font/bootstrap-icons.css"/>
+  <link href="../webjars/bootstrap/5.3.8/css/bootstrap.min.css" rel="stylesheet"/>
+  <link rel="stylesheet" href="../webjars/bootstrap-icons/1.13.1/font/bootstrap-icons.css"/>
   <link rel="stylesheet" href="../css/delivery.css"/>
 </head>
 <body class="bg-light">
@@ -34,12 +34,14 @@
   <div class="d-flex justify-content-between align-items-center mb-4">
     <h4 class="mb-0">
       <i class="bi bi-receipt me-2 text-warning"></i>
-      Pedidos Nuevos (EN PROCESO DE CONFIRMACIÓN)
+      Pedidos de reparto
     </h4>
     <span class="badge bg-warning text-dark fs-6" id="contadorPedidos">
       Cargando...
     </span>
   </div>
+
+  <p id="errorPedidos" class="alert alert-danger d-none" role="alert">No se pudieron cargar los pedidos. Intenta actualizar.</p>
 
   <!-- Grid de pedidos -->
   <div id="listaPedidos" class="row g-3"></div>
@@ -48,20 +50,14 @@
   <div id="vacio" class="text-center text-muted mt-5 d-none py-5">
     <i class="bi bi-inbox fs-1 d-block mb-3 text-muted"></i>
     <h5>No hay pedidos pendientes</h5>
-    <p class="small">Los nuevos pedidos aparecerán aquí automáticamente</p>
+    <p class="small">Los pedidos listos para reparto y los que tengas en camino aparecerán aquí.</p>
   </div>
 </div>
 
-<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+<script src="../webjars/bootstrap/5.3.8/js/bootstrap.bundle.min.js"></script>
+<script src="../webjars/sweetalert2/11.26.17/dist/sweetalert2.all.min.js"></script>
+<script src="../js/app.js"></script>
 <script src="../js/delivery.js"></script>
 
-<script>
-  function cerrarSesion() {
-    fetch("/Holding_Web.SAC/api/logout").finally(() => {
-      window.location.href = "../pages/index.html";
-    });
-  }
-</script>
 </body>
 </html>

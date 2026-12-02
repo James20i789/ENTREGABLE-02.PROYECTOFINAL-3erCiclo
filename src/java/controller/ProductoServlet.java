@@ -2,7 +2,6 @@ package controller;
 
 import Dao.IMPL.ProductoImpl;
 import Modelos.Producto;
-import Modelos.Usuario;
 import Util.JsonUtil;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.annotation.MultipartConfig;
@@ -10,257 +9,174 @@ import jakarta.servlet.annotation.WebServlet;
 import jakarta.servlet.http.HttpServlet;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import jakarta.servlet.http.HttpSession;
 import jakarta.servlet.http.Part;
-import java.io.*;
-import java.nio.file.*;
+import java.io.IOException;
+import java.math.BigDecimal;
+import java.net.URI;
 import java.util.List;
-import java.util.UUID;
 
-/**
- * GET    /api/productos                  → listar (filtros: ?categoria=, ?nombre=)
- * POST   /api/productos                  → crear  (admin) — soporta multipart para imagen
- * POST   /api/productos?id=              → actualizar (admin) — mismo endpoint con id
- * DELETE /api/productos?id=              → eliminar (admin)
- */
 @WebServlet("/api/productos")
-@MultipartConfig(
-    fileSizeThreshold = 1024 * 1024,        // 1 MB en memoria
-    maxFileSize       = 5 * 1024 * 1024,    // 5 MB por archivo
-    maxRequestSize    = 10 * 1024 * 1024    // 10 MB total
-)
+@MultipartConfig(fileSizeThreshold = 1024 * 1024, maxFileSize = 5 * 1024 * 1024,
+        maxRequestSize = 6 * 1024 * 1024)
 public class ProductoServlet extends HttpServlet {
-
+    private static final BigDecimal PRECIO_MAXIMO = new BigDecimal("99999999.99");
     private final ProductoImpl dao = new ProductoImpl();
 
-    /* ============================================================
-       GET → listar productos
-       ?categoria=id  filtro por categoría
-       ?nombre=texto  búsqueda por nombre
-       ============================================================ */
     @Override
-    protected void doGet(HttpServletRequest req, HttpServletResponse resp)
-            throws IOException {
-
-        resp.setContentType("application/json;charset=UTF-8");
-
-        String catStr  = req.getParameter("categoria");
-        String nombre  = req.getParameter("nombre");
-
-        List<Producto> lista;
-        if (catStr != null && !catStr.isEmpty() && !"all".equals(catStr)) {
-            try {
-                lista = dao.listarPorCategoria(Integer.parseInt(catStr));
-            } catch (NumberFormatException e) {
-                lista = dao.listarTodos();
-            }
-        } else if (nombre != null && !nombre.isEmpty()) {
-            lista = dao.buscarPorNombre(nombre.trim());
-        } else {
-            lista = dao.listarTodos();
+    protected void doGet(HttpServletRequest req, HttpServletResponse resp) throws IOException {
+        String categoria = req.getParameter("categoria");
+        String nombre = req.getParameter("nombre");
+        Integer id = null;
+        try {
+            if (categoria != null && !categoria.isEmpty() && !"all".equals(categoria)) id = entero(categoria, 1);
+        } catch (NumberFormatException e) {
+            AuthFilter.error(resp, 400, "Categoría inválida");
+            return;
         }
-
-        resp.getWriter().write(serializarLista(lista));
+        List<Producto> lista = id == null ? dao.listarTodos() : dao.listarPorCategoria(id);
+        if (nombre != null && !nombre.isBlank()) {
+            String texto = nombre.strip().toLowerCase(java.util.Locale.ROOT);
+            lista = lista.stream().filter(p -> p.getNombre().toLowerCase(java.util.Locale.ROOT).contains(texto)).toList();
+        }
+        for (Producto producto : lista) {
+            String ruta = ImagenProductoServlet.rutaLocal(producto.getImagen());
+            if (ruta != null) producto.setImagen(req.getContextPath() + ruta);
+        }
+        resp.getWriter().write(JsonUtil.toJson(lista));
     }
 
-    /* ============================================================
-       POST → crear o actualizar producto (admin)
-       Si viene el parámetro "id" → actualiza; si no → inserta.
-       Acepta multipart (imagenFile) o URL (imagen).
-       ============================================================ */
     @Override
-    protected void doPost(HttpServletRequest req, HttpServletResponse resp)
-            throws IOException, ServletException {
-
-        resp.setContentType("application/json;charset=UTF-8");
-        req.setCharacterEncoding("UTF-8");
-
-        if (!esAdmin(req)) {
-            resp.setStatus(403);
-            resp.getWriter().write(JsonUtil.error("Acceso denegado"));
+    protected void doPost(HttpServletRequest req, HttpServletResponse resp) throws IOException {
+        if (!AuthFilter.esAdmin(req)) {
+            AuthFilter.error(resp, 403, "Acceso denegado");
             return;
         }
-
-        String idStr       = req.getParameter("id");
-        String nombre      = req.getParameter("nombre");
-        String catStr      = req.getParameter("idCategoria");
-        String precioStr   = req.getParameter("precio");
-        String stockStr    = req.getParameter("stock");
-        String descripcion = req.getParameter("descripcion");
-        String imagenURL   = req.getParameter("imagen");
-
-        // Validaciones básicas
-        if (nombre == null || nombre.trim().isEmpty()) {
-            resp.setStatus(400);
-            resp.getWriter().write(JsonUtil.error("El nombre es obligatorio"));
-            return;
-        }
-        if (catStr == null || catStr.isEmpty()) {
-            resp.setStatus(400);
-            resp.getWriter().write(JsonUtil.error("La categoría es obligatoria"));
-            return;
-        }
-        double precio;
-        try {
-            precio = Double.parseDouble(precioStr);
-            if (precio < 0) throw new NumberFormatException();
-        } catch (NumberFormatException e) {
-            resp.setStatus(400);
-            resp.getWriter().write(JsonUtil.error("Precio inválido"));
-            return;
-        }
-
-        int stock = 0;
-        try { stock = Integer.parseInt(stockStr); } catch (Exception ignored) {}
-
-        // Manejar imagen subida
-        String imagenFinal = (imagenURL != null && !imagenURL.trim().isEmpty())
-                ? imagenURL.trim()
-                : null;
-
-        Part filePart = null;
-        try { filePart = req.getPart("imagenFile"); } catch (Exception ignored) {}
-
-        if (filePart != null && filePart.getSize() > 0) {
-            imagenFinal = guardarImagen(filePart, req);
-        }
-
-        Producto prod = new Producto(
-                nombre.trim(),
-                descripcion != null ? descripcion.trim() : "",
-                precio,
-                stock,
-                imagenFinal,
-                Integer.parseInt(catStr)
-        );
-
-        boolean ok;
-        if (idStr != null && !idStr.trim().isEmpty()) {
-            // ACTUALIZAR
+        Part archivo = null;
+        var tipo = req.getContentType();
+        if (tipo != null && tipo.startsWith("multipart/form-data")) {
             try {
-                prod.setIdProducto(Integer.parseInt(idStr.trim()));
-                ok = dao.actualizar(prod);
-            } catch (NumberFormatException e) {
-                resp.setStatus(400);
-                resp.getWriter().write(JsonUtil.error("ID inválido"));
+                archivo = req.getPart("imagenFile");
+            } catch (IllegalStateException e) {
+                AuthFilter.error(resp, 413, "La imagen supera el tamaño máximo de 5 MB");
+                return;
+            } catch (ServletException e) {
+                AuthFilter.error(resp, 400, "No se pudo leer el formulario del producto");
                 return;
             }
-            resp.getWriter().write(ok
-                    ? JsonUtil.ok("Producto actualizado")
-                    : JsonUtil.error("No se pudo actualizar el producto"));
-        } else {
-            // INSERTAR
-            ok = dao.insertar(prod);
-            resp.getWriter().write(ok
-                    ? JsonUtil.ok("Producto creado")
-                    : JsonUtil.error("No se pudo crear el producto"));
         }
-    }
 
-    /* ============================================================
-       DELETE → eliminar producto (admin)
-       ============================================================ */
-    @Override
-    protected void doDelete(HttpServletRequest req, HttpServletResponse resp)
-            throws IOException {
-
-        resp.setContentType("application/json;charset=UTF-8");
-
-        if (!esAdmin(req)) {
-            resp.setStatus(403);
-            resp.getWriter().write(JsonUtil.error("Acceso denegado"));
+        String nombre = campo(req, "nombre");
+        String descripcion = campo(req, "descripcion");
+        String imagen = campo(req, "imagen");
+        Producto producto;
+        Integer stockAnterior;
+        try {
+            String idParam = req.getParameter("id");
+            int id = idParam == null ? 0 : entero(idParam, 1);
+            int categoria = entero(campo(req, "idCategoria"), 1);
+            int stock = entero(campo(req, "stock"), 0);
+            var precio = new BigDecimal(campo(req, "precio"));
+            if (nombre.isEmpty() || nombre.length() > 140 || descripcion.length() > 2000
+                    || precio.signum() <= 0 || precio.compareTo(PRECIO_MAXIMO) > 0
+                    || precio.stripTrailingZeros().scale() > 2) throw new IllegalArgumentException();
+            String anterior = req.getParameter("stockAnterior");
+            stockAnterior = anterior == null ? null : entero(anterior, 0);
+            producto = new Producto(nombre, descripcion, precio.doubleValue(), stock, null, categoria);
+            producto.setIdProducto(id);
+        } catch (IllegalArgumentException e) {
+            AuthFilter.error(resp, 400, "Revisa el nombre, descripción, precio, stock y categoría");
             return;
         }
 
-        String idStr = req.getParameter("id");
-        if (idStr == null) {
-            resp.setStatus(400);
-            resp.getWriter().write(JsonUtil.error("ID requerido"));
+        boolean editar = producto.getIdProducto() != 0;
+        Producto previo = editar ? dao.buscarPorId(producto.getIdProducto()) : null;
+        if (editar && previo == null) {
+            AuthFilter.error(resp, 404, "Producto no encontrado");
             return;
         }
-
-        try {
-            boolean ok = dao.eliminar(Integer.parseInt(idStr));
-            resp.getWriter().write(ok
-                    ? JsonUtil.ok("Producto eliminado")
-                    : JsonUtil.error("No se pudo eliminar (tiene ventas asociadas?)"));
-        } catch (NumberFormatException e) {
-            resp.setStatus(400);
-            resp.getWriter().write(JsonUtil.error("ID inválido"));
-        }
-    }
-
-    /* ============================================================
-       Guardar imagen en disco  →  /Web Pages/img/productos/
-       Devuelve la ruta relativa para guardar en BD.
-       ============================================================ */
-    private String guardarImagen(Part part, HttpServletRequest req) {
-        try {
-            String ext       = obtenerExtension(part);
-            String fileName  = UUID.randomUUID().toString() + "." + ext;
-            String uploadDir = req.getServletContext()
-                    .getRealPath("/img/productos");
-
-            File dir = new File(uploadDir);
-            if (!dir.exists()) dir.mkdirs();
-
-            try (InputStream is = part.getInputStream()) {
-                Files.copy(is, Paths.get(uploadDir, fileName),
-                        StandardCopyOption.REPLACE_EXISTING);
+        String nueva = null;
+        if (archivo != null && archivo.getSize() > 0) {
+            try {
+                nueva = ImagenProductoServlet.guardar(archivo);
+            } catch (IllegalArgumentException e) {
+                AuthFilter.error(resp, 400, e.getMessage());
+                return;
+            } catch (IOException e) {
+                getServletContext().log("No se pudo almacenar una imagen", e);
+                AuthFilter.error(resp, 500, "No se pudo almacenar la imagen");
+                return;
             }
-            return req.getContextPath() + "/img/productos/" + fileName;
-        } catch (Exception e) {
-            System.err.println("Error guardando imagen: " + e.getMessage());
-            return null;
+            producto.setImagen(nueva);
+        } else if (!imagen.isEmpty()) {
+            String local = ImagenProductoServlet.rutaLocal(imagen);
+            if (local != null && previo != null && local.equals(ImagenProductoServlet.rutaLocal(previo.getImagen()))) {
+                producto.setImagen(local);
+            } else if (urlImagenValida(imagen)) {
+                producto.setImagen(imagen);
+            } else {
+                AuthFilter.error(resp, 400, "Ingresa una URL HTTP o HTTPS válida para la imagen");
+                return;
+            }
         }
-    }
 
-    private String obtenerExtension(Part part) {
-        String header = part.getHeader("content-disposition");
-        if (header != null) {
-            for (String token : header.split(";")) {
-                if (token.trim().startsWith("filename")) {
-                    String nombre = token.substring(token.indexOf("=") + 1).trim()
-                            .replace("\"", "");
-                    int dot = nombre.lastIndexOf('.');
-                    if (dot >= 0) return nombre.substring(dot + 1).toLowerCase();
+        boolean ok = false;
+        try {
+            ok = editar ? dao.actualizar(producto, stockAnterior) : dao.insertar(producto);
+        } finally {
+            if (!ok && nueva != null) {
+                try {
+                    ImagenProductoServlet.borrarNueva(nueva);
+                } catch (IOException e) {
+                    getServletContext().log("No se pudo retirar una imagen sin producto", e);
                 }
             }
         }
-        return "jpg";
-    }
-
-    /* ============================================================
-       Serializar lista → JSON camelCase compatible con los JS
-       ============================================================ */
-    private String serializarLista(List<Producto> lista) {
-        StringBuilder sb = new StringBuilder("[");
-        for (int i = 0; i < lista.size(); i++) {
-            Producto p = lista.get(i);
-            if (i > 0) sb.append(",");
-            sb.append("{")
-              .append("\"idProducto\":").append(p.getIdProducto()).append(",")
-              .append("\"nombre\":\"").append(JsonUtil.escapar(p.getNombre())).append("\",")
-              .append("\"descripcion\":\"").append(JsonUtil.escapar(p.getDescripcion())).append("\",")
-              .append("\"precio\":").append(p.getPrecio()).append(",")
-              .append("\"stock\":").append(p.getStock()).append(",")
-              .append("\"imagen\":").append(p.getImagen() == null ? "null"
-                      : "\"" + JsonUtil.escapar(p.getImagen()) + "\"").append(",")
-              .append("\"idCategoria\":").append(p.getIdCategoria()).append(",")
-              .append("\"nombreCategoria\":\"").append(JsonUtil.escapar(p.getNombreCategoria())).append("\",")
-              .append("\"colorCategoria\":\"").append(JsonUtil.escapar(p.getColorCategoria())).append("\",")
-              .append("\"estado\":").append(p.isEstado())
-              .append("}");
+        if (!ok) {
+            AuthFilter.error(resp, 409, "La categoría ya no está disponible o el stock cambió. Actualiza el catálogo.");
+            return;
         }
-        sb.append("]");
-        return sb.toString();
+        resp.setStatus(editar ? 200 : 201);
+        resp.getWriter().write(JsonUtil.ok(editar ? "Producto actualizado" : "Producto creado"));
     }
 
-    // ── Helper ───────────────────────────────────────────────────
-    private boolean esAdmin(HttpServletRequest req) {
-        HttpSession s = req.getSession(false);
-        if (s == null) return false;
-        Usuario u = (Usuario) s.getAttribute("usuario");
-        return u != null && "admin".equalsIgnoreCase(u.getNombreRol());
+    @Override
+    protected void doDelete(HttpServletRequest req, HttpServletResponse resp) throws IOException {
+        if (!AuthFilter.esAdmin(req)) {
+            AuthFilter.error(resp, 403, "Acceso denegado");
+            return;
+        }
+        try {
+            int id = entero(req.getParameter("id"), 1);
+            if (dao.buscarPorId(id) == null) {
+                AuthFilter.error(resp, 404, "Producto no encontrado");
+            } else if (!dao.eliminar(id)) {
+                AuthFilter.error(resp, 409, "El producto ya no está disponible");
+            } else {
+                resp.getWriter().write(JsonUtil.ok("Producto retirado del catálogo"));
+            }
+        } catch (NumberFormatException e) {
+            AuthFilter.error(resp, 400, "ID inválido");
+        }
+    }
+
+    private static String campo(HttpServletRequest req, String nombre) {
+        String valor = req.getParameter(nombre);
+        return valor == null ? "" : valor.strip();
+    }
+
+    private static int entero(String valor, int minimo) {
+        int entero = Integer.parseInt(valor);
+        if (entero < minimo) throw new NumberFormatException();
+        return entero;
+    }
+
+    private static boolean urlImagenValida(String imagen) {
+        try {
+            URI uri = URI.create(imagen);
+            return imagen.length() <= 2048 && uri.getHost() != null && uri.getUserInfo() == null
+                    && ("http".equalsIgnoreCase(uri.getScheme()) || "https".equalsIgnoreCase(uri.getScheme()));
+        } catch (IllegalArgumentException e) {
+            return false;
+        }
     }
 }

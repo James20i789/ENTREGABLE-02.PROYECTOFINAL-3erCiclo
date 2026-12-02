@@ -11,6 +11,7 @@ import Util.PasswordUtil;
 import java.sql.*;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 /**
  *
  * @author ElBatan
@@ -20,22 +21,21 @@ public class UsuarioImpl implements IUsuario {
     @Override
     public boolean registrar(Usuario usuario) {
         String sql = "INSERT INTO usuario (nombre, correo, password, direccion, id_rol) "
-                + "VALUES (?, ?, ?, ?, ?)";
+                + "SELECT ?, ?, ?, ?, id_rol FROM rol WHERE nombre_rol = 'cliente'";
  
-        try (Connection con = ConexionBD.getInstancia().getConexion();
+        try (Connection con = ConexionBD.abrir();
              PreparedStatement ps = con.prepareStatement(sql)) {
  
             ps.setString(1, usuario.getNombre());
-            ps.setString(2, usuario.getCorreo().toLowerCase());
-            ps.setString(3, PasswordUtil.hashSHA256(usuario.getPassword()));
+            ps.setString(2, usuario.getCorreo().toLowerCase(Locale.ROOT));
+            ps.setString(3, PasswordUtil.generar(usuario.getPassword()));
             ps.setString(4, usuario.getDireccion());
-            ps.setInt(5, usuario.getIdRol());
  
             return ps.executeUpdate() > 0;
  
         } catch (SQLException e) {
-            System.err.println("Error al registrar usuario: " + e.getMessage());
-            return false;
+            if (e.getErrorCode() == 1062) return false;
+            throw new ConexionBD.Fallo(e);
         }
     }
  
@@ -47,9 +47,9 @@ public class UsuarioImpl implements IUsuario {
                 + "WHERE LOWER(u.correo) = LOWER(?) "
                 + "OR (u.es_sistema = 1 AND LOWER(r.nombre_rol) = LOWER(?)) "
                 + "OR (u.es_sistema = 1 AND u.id_usuario = ?) "
-                + "LIMIT 1";
+                + "ORDER BY CASE WHEN LOWER(u.correo) = LOWER(?) THEN 0 ELSE 1 END, u.id_usuario";
  
-        try (Connection con = ConexionBD.getInstancia().getConexion();
+        try (Connection con = ConexionBD.abrir();
              PreparedStatement ps = con.prepareStatement(sql)) {
  
             ps.setString(1, identificador);
@@ -60,20 +60,41 @@ public class UsuarioImpl implements IUsuario {
                 idIntento = Integer.parseInt(identificador.trim());
             } catch (NumberFormatException ignored) { }
             ps.setInt(3, idIntento);
+            ps.setString(4, identificador);
  
+            Usuario usuario = null;
+            String hashAnterior = null;
+            String passwordValidado = passwordPlano;
             try (ResultSet rs = ps.executeQuery()) {
-                if (rs.next()) {
-                    String hashGuardado = rs.getString("password");
-                    if (PasswordUtil.verificar(passwordPlano, hashGuardado)) {
-                        return mapearUsuario(rs);
+                while (rs.next()) {
+                    String hash = rs.getString("password");
+                    boolean coincide = PasswordUtil.verificar(passwordPlano, hash);
+                    if (!coincide && PasswordUtil.esLegado(hash) && !passwordPlano.equals(passwordPlano.trim())) {
+                        coincide = PasswordUtil.verificar(passwordPlano.trim(), hash);
+                        if (coincide) passwordValidado = passwordPlano.trim();
+                    }
+                    if (coincide) {
+                        usuario = mapearUsuario(rs);
+                        hashAnterior = hash;
+                        break;
                     }
                 }
             }
-            return null;
+            if (usuario != null && usuario.isEstado() && PasswordUtil.esLegado(hashAnterior)) {
+                try (PreparedStatement actualizar = con.prepareStatement(
+                        "UPDATE usuario SET password = ? WHERE id_usuario = ? AND password = ?")) {
+                    actualizar.setString(1, PasswordUtil.generar(passwordValidado));
+                    actualizar.setInt(2, usuario.getIdUsuario());
+                    actualizar.setString(3, hashAnterior);
+                    actualizar.executeUpdate();
+                } catch (SQLException e) {
+                    if (e.getErrorCode() != 1406) throw e;
+                }
+            }
+            return usuario;
  
         } catch (SQLException e) {
-            System.err.println("Error en login: " + e.getMessage());
-            return null;
+            throw new ConexionBD.Fallo(e);
         }
     }
  
@@ -81,7 +102,7 @@ public class UsuarioImpl implements IUsuario {
     public boolean correoExiste(String correo) {
         String sql = "SELECT COUNT(*) AS total FROM usuario WHERE LOWER(correo) = LOWER(?)";
  
-        try (Connection con = ConexionBD.getInstancia().getConexion();
+        try (Connection con = ConexionBD.abrir();
              PreparedStatement ps = con.prepareStatement(sql)) {
  
             ps.setString(1, correo);
@@ -94,8 +115,7 @@ public class UsuarioImpl implements IUsuario {
             return false;
  
         } catch (SQLException e) {
-            System.err.println("Error al verificar correo: " + e.getMessage());
-            return false;
+            throw new ConexionBD.Fallo(e);
         }
     }
  
@@ -106,7 +126,7 @@ public class UsuarioImpl implements IUsuario {
                 + "JOIN rol r ON u.id_rol = r.id_rol "
                 + "ORDER BY u.fecha_registro DESC";
  
-        try (Connection con = ConexionBD.getInstancia().getConexion();
+        try (Connection con = ConexionBD.abrir();
              PreparedStatement ps = con.prepareStatement(sql);
              ResultSet rs = ps.executeQuery()) {
  
@@ -115,7 +135,7 @@ public class UsuarioImpl implements IUsuario {
             }
  
         } catch (SQLException e) {
-            System.err.println("Error al listar usuarios: " + e.getMessage());
+            throw new ConexionBD.Fallo(e);
         }
         return lista;
     }
@@ -126,7 +146,7 @@ public class UsuarioImpl implements IUsuario {
                 + "JOIN rol r ON u.id_rol = r.id_rol "
                 + "WHERE u.id_usuario = ?";
  
-        try (Connection con = ConexionBD.getInstancia().getConexion();
+        try (Connection con = ConexionBD.abrir();
              PreparedStatement ps = con.prepareStatement(sql)) {
  
             ps.setInt(1, idUsuario);
@@ -139,8 +159,7 @@ public class UsuarioImpl implements IUsuario {
             return null;
  
         } catch (SQLException e) {
-            System.err.println("Error al buscar usuario: " + e.getMessage());
-            return null;
+            throw new ConexionBD.Fallo(e);
         }
     }
  
@@ -148,7 +167,7 @@ public class UsuarioImpl implements IUsuario {
     public boolean actualizar(Usuario usuario) {
         String sql = "UPDATE usuario SET nombre = ?, direccion = ? WHERE id_usuario = ?";
  
-        try (Connection con = ConexionBD.getInstancia().getConexion();
+        try (Connection con = ConexionBD.abrir();
              PreparedStatement ps = con.prepareStatement(sql)) {
  
             ps.setString(1, usuario.getNombre());
@@ -158,8 +177,7 @@ public class UsuarioImpl implements IUsuario {
             return ps.executeUpdate() > 0;
  
         } catch (SQLException e) {
-            System.err.println("Error al actualizar usuario: " + e.getMessage());
-            return false;
+            throw new ConexionBD.Fallo(e);
         }
     }
  
@@ -167,15 +185,14 @@ public class UsuarioImpl implements IUsuario {
     public boolean eliminar(int idUsuario) {
         String sql = "DELETE FROM usuario WHERE id_usuario = ? AND es_sistema = 0";
  
-        try (Connection con = ConexionBD.getInstancia().getConexion();
+        try (Connection con = ConexionBD.abrir();
              PreparedStatement ps = con.prepareStatement(sql)) {
  
             ps.setInt(1, idUsuario);
             return ps.executeUpdate() > 0;
  
         } catch (SQLException e) {
-            System.err.println("Error al eliminar usuario: " + e.getMessage());
-            return false;
+            throw new ConexionBD.Fallo(e);
         }
     }
  
@@ -187,7 +204,7 @@ public class UsuarioImpl implements IUsuario {
                 + "WHERE LOWER(r.nombre_rol) = LOWER(?) "
                 + "ORDER BY u.nombre ASC";
  
-        try (Connection con = ConexionBD.getInstancia().getConexion();
+        try (Connection con = ConexionBD.abrir();
              PreparedStatement ps = con.prepareStatement(sql)) {
  
             ps.setString(1, nombreRol);
@@ -199,7 +216,7 @@ public class UsuarioImpl implements IUsuario {
             }
  
         } catch (SQLException e) {
-            System.err.println("Error al listar usuarios por rol: " + e.getMessage());
+            throw new ConexionBD.Fallo(e);
         }
         return lista;
     }
@@ -210,7 +227,6 @@ public class UsuarioImpl implements IUsuario {
         u.setIdUsuario(rs.getInt("id_usuario"));
         u.setNombre(rs.getString("nombre"));
         u.setCorreo(rs.getString("correo"));
-        u.setPassword(rs.getString("password"));
         u.setDireccion(rs.getString("direccion"));
         u.setIdRol(rs.getInt("id_rol"));
         u.setNombreRol(rs.getString("nombre_rol"));

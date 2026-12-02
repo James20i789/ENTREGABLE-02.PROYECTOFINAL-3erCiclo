@@ -1,36 +1,23 @@
 package Util;
 
 import com.google.gson.Gson;
+import com.google.gson.GsonBuilder;
+import java.util.Map;
 
-/**
- * Utilidad JSON unificada.
- * Todas las respuestas usan: { "ok": boolean, "mensaje": "...", ... }
- */
-public class JsonUtil {
+public final class JsonUtil {
+    private static final Gson GSON = new GsonBuilder().serializeNulls().create();
 
-    private static final Gson gson = new Gson();
+    private JsonUtil() {}
 
-    /* ── Escape seguro para strings en JSON manual ── */
-    public static String escapar(String texto) {
-        if (texto == null) return "";
-        return texto.replace("\\", "\\\\")
-                    .replace("\"", "\\\"")
-                    .replace("\n", "\\n")
-                    .replace("\r", "")
-                    .replace("\t", "\\t");
-    }
-
-    /* ── Respuesta estándar: { "ok": bool, "mensaje": "..." } ── */
     public static String ok(String mensaje) {
-        return "{\"ok\":true,\"mensaje\":\"" + escapar(mensaje) + "\"}";
+        return toJson(Map.of("ok", true, "mensaje", mensaje));
     }
 
     public static String error(String mensaje) {
-        return "{\"ok\":false,\"mensaje\":\"" + escapar(mensaje) + "\"}";
+        return toJson(Map.of("ok", false, "mensaje", mensaje));
     }
 
-    /* ── Serializar cualquier objeto con Gson ── */
     public static String toJson(Object obj) {
-        return gson.toJson(obj);
+        return GSON.toJson(obj);
     }
 }

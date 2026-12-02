@@ -3,56 +3,30 @@
  * Click nbfs://nbhost/SystemFileSystem/Templates/JSP_Servlet/JavaScript.js to edit this template
  */
 
-const BASE = "/Holding_Web";
-let intervaloPolling = null;
-
-/* ── INIT ─────────────────────────────────────────────────────── */
+let cargando = false;
 document.addEventListener("DOMContentLoaded", async () => {
-    await verificarSesionCocina();
     await renderCocina();
-    intervaloPolling = setInterval(renderCocina, 3000);
+    setInterval(renderCocina, 3000);
 });
 
-/* ── SESIÓN ───────────────────────────────────────────────────── */
-async function verificarSesionCocina() {
-    try {
-        const res = await fetch(BASE + "/api/sesion");
-        const data = await res.json();
-        if (!res.ok || !data.ok) {
-            redirigir();
-            return;
-        }
-        const permitidos = ["admin", "cocina"];
-        if (!permitidos.includes((data.rol || "").toLowerCase()))
-            redirigir();
-    } catch {
-        redirigir();
-    }
-}
-
-/* ── CARGAR PEDIDOS ───────────────────────────────────────────── */
 async function renderCocina() {
+    if (cargando) return;
+    cargando = true;
+    const error = document.getElementById("errorCocina");
     try {
-        const [rPend, rPrep, rListo] = await Promise.all([
-            fetch(BASE + "/api/ventas?estado=pendiente"),
-            fetch(BASE + "/api/ventas?estado=preparando"),
-            fetch(BASE + "/api/ventas?estado=listo")
-        ]);
-
-        const pendientes = parsearRespuesta(await rPend.json());
-        const preparando = parsearRespuesta(await rPrep.json());
-        const listos = parsearRespuesta(await rListo.json());
-
-        pintar("colPendientes", pendientes);
-        pintar("colPreparacion", preparando);
-        pintar("colListos", listos);
-    } catch (e) {
-        console.error("Error cargando cocina:", e);
+        const res = await fetch(BASE + "/api/ventas");
+        if (res.status === 401) return redirigir();
+        if (!res.ok) throw new Error();
+        const pedidos = (await res.json()).reverse();
+        pintar("colPendientes", pedidos.filter(p => p.estado === "pendiente"));
+        pintar("colPreparacion", pedidos.filter(p => p.estado === "preparando"));
+        pintar("colListos", pedidos.filter(p => p.estado === "listo"));
+        error.hidden = true;
+    } catch {
+        error.hidden = false;
+    } finally {
+        cargando = false;
     }
-}
-
-function parsearRespuesta(data) {
-    return Array.isArray(data) ? data : [];
 }
 
 /* ── PINTAR COLUMNA ───────────────────────────────────────────── */
@@ -68,23 +42,20 @@ function pintar(id, lista) {
     }
 
     lista.forEach(p => {
-        const hora = p.fechaVenta
-                ? new Date(p.fechaVenta).toLocaleTimeString("es-PE",
-                {hour: "2-digit", minute: "2-digit"})
-                : "—";
+        const hora = fechaPedido(p.fechaVenta);
 
         cont.innerHTML += `
       <div class="card big-card">
         <div class="top">
-          <strong>🪑 ${p.mesa || "Sin mesa"}</strong>
+          <strong>🪑 ${textoHTML(p.mesa || p.nombreCliente || "Sin referencia")}</strong>
           <span>⏰ ${hora}</span>
         </div>
         <div class="body">
-          🍽️ <b>Pedido:</b> ${p.detalleTexto || "—"}<br>
-          📦 <b>Tipo:</b>   ${p.tipoServicio || "—"}<br>
-          💳 <b>Método:</b> ${p.metodoPago || "—"}<br>
+          🍽️ <b>Pedido:</b> ${textoHTML(p.detalleTexto || "—")}<br>
+          📦 <b>Tipo:</b>   ${textoHTML(p.tipoServicio || "—")}<br>
+          💳 <b>Método:</b> ${textoHTML(p.metodoPago || "—")}<br>
           💰 <b>Total:</b>  S/ ${Number(p.total).toFixed(2)}
-          ${p.notas ? `<br>📝 <b>Notas:</b> ${p.notas}` : ""}
+          ${p.notas ? `<br>📝 <b>Notas:</b> ${textoHTML(p.notas)}` : ""}
         </div>
         <div class="bottom">
           <div>${botonesAccion(p)}</div>
@@ -100,57 +71,49 @@ function pintar(id, lista) {
 function botonesAccion(p) {
     if (p.estado === "pendiente") {
         return `<button class="btn-prep"
-              onclick="cambiarEstado(${p.idVenta}, 'preparando')">
+              onclick="cambiarEstado(${p.idVenta}, '${p.estado}', 'preparando')">
               🔵 Preparación
             </button>`;
     }
     if (p.estado === "preparando") {
         return `
       <button class="btn-ok"
-              onclick="cambiarEstado(${p.idVenta}, 'listo')">✅ Listo</button>
+              onclick="cambiarEstado(${p.idVenta}, '${p.estado}', 'listo')">✅ Listo</button>
       <button class="btn-cancel"
-              onclick="cambiarEstado(${p.idVenta}, 'pendiente')">↩ Regresar</button>`;
+              onclick="cambiarEstado(${p.idVenta}, '${p.estado}', 'pendiente')">↩ Regresar</button>`;
     }
     if (p.estado === "listo") {
         return `<button class="btn-cancel"
-              onclick="cambiarEstado(${p.idVenta}, 'preparando')">↩ Volver</button>`;
+              onclick="cambiarEstado(${p.idVenta}, '${p.estado}', 'preparando')">↩ Volver</button>`;
     }
     return "";
 }
 
 /* ── CAMBIAR ESTADO ───────────────────────────────────────────── */
-async function cambiarEstado(idVenta, nuevoEstado) {
+async function cambiarEstado(idVenta, desde, nuevoEstado) {
     try {
         const res = await fetch(
-                `${BASE}/api/ventas?id=${idVenta}&estado=${nuevoEstado}`,
+                `${BASE}/api/ventas?id=${idVenta}&desde=${desde}&estado=${nuevoEstado}`,
                 {method: "PUT"}
         );
         const data = await res.json();
-        if (!data.ok)
-            console.warn("No se pudo cambiar estado:", data.mensaje);
+        if (!res.ok || !data.ok)
+            window.alert(data.mensaje || "No se pudo cambiar el estado");
         await renderCocina();
     } catch (e) {
-        console.error("Error cambiando estado:", e);
+        window.alert("No se pudo cambiar el estado del pedido.");
     }
 }
 
 /* ── IMPRIMIR TICKET ──────────────────────────────────────────── */
 async function imprimirPedido(idVenta) {
+    const ventana = window.open("", "_blank", "width=400,height=600");
+    if (!ventana) return window.alert("El navegador bloqueó la ventana de impresión");
     try {
         const res = await fetch(`${BASE}/api/ventas?id=${idVenta}`);
-        if (!res.ok) {
-            alert("No se pudo cargar el pedido");
-            return;
-        }
+        if (!res.ok) throw new Error("No se pudo cargar el pedido");
         const p = await res.json();
-        if (!p || p.ok === false)
-            return;
-
-        const hora = p.fechaVenta
-                ? new Date(p.fechaVenta).toLocaleString("es-PE")
-                : "—";
-
-        const ventana = window.open("", "_blank", "width=400,height=600");
+        const hora = fechaPedido(p.fechaVenta);
         ventana.document.write(`
       <!DOCTYPE html><html><head>
         <meta charset="UTF-8">
@@ -165,31 +128,25 @@ async function imprimirPedido(idVenta) {
         <h2>🍽️ EL BATÁN</h2>
         <p style="text-align:center">Pedido #${p.idVenta}</p>
         <hr>
-        <div class="fila"><span><b>Mesa:</b></span>   <span>${p.mesa || "—"}</span></div>
-        <div class="fila"><span><b>Tipo:</b></span>   <span>${p.tipoServicio || "—"}</span></div>
-        <div class="fila"><span><b>Pago:</b></span>   <span>${p.metodoPago || "—"}</span></div>
+        <div class="fila"><span><b>Mesa:</b></span>   <span>${textoHTML(p.mesa || "—")}</span></div>
+        <div class="fila"><span><b>Tipo:</b></span>   <span>${textoHTML(p.tipoServicio || "—")}</span></div>
+        <div class="fila"><span><b>Pago:</b></span>   <span>${textoHTML(p.metodoPago || "—")}</span></div>
         <div class="fila"><span><b>Total:</b></span>  <span>S/ ${Number(p.total).toFixed(2)}</span></div>
         <hr>
-        <p><b>Detalle:</b><br>${p.detalleTexto || "—"}</p>
-        ${p.notas ? `<p><b>Notas:</b> ${p.notas}</p>` : ""}
+        <p><b>Detalle:</b><br>${textoHTML(p.detalleTexto || "—")}</p>
+        ${p.notas ? `<p><b>Notas:</b> ${textoHTML(p.notas)}</p>` : ""}
         <hr>
         <p style="text-align:center"><small>${hora}</small></p>
         <script>window.print(); window.close();<\/script>
       </body></html>`);
         ventana.document.close();
     } catch (e) {
+        ventana.close();
         alert("No se pudo generar el ticket: " + e.message);
     }
 }
 
 /* ── SALIR ────────────────────────────────────────────────────── */
 function salir() {
-    clearInterval(intervaloPolling);
-    fetch(BASE + "/api/logout").finally(() => {
-        window.location.href = BASE + "/pages/index.html";
-    });
-}
-
-function redirigir() {
-    window.location.href = BASE + "/pages/index.html";
+    cerrarSesion();
 }

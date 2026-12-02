@@ -1,79 +1,39 @@
 package controller;
 
 import Dao.IMPL.UsuarioImpl;
-import Modelos.Usuario;
 import Util.JsonUtil;
-import Util.PasswordUtil;
 import jakarta.servlet.annotation.WebServlet;
 import jakarta.servlet.http.HttpServlet;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import jakarta.servlet.http.HttpSession;
 import java.io.IOException;
+import java.util.Map;
+import java.util.Set;
 
-
-/**
- * POST /api/login
- * Body: identificador=...&password=...
- * Respuesta: { ok, nombre, rol, mensaje }
- */
 @WebServlet("/api/login")
 public class LoginServlet extends HttpServlet {
+    private static final Set<String> ROLES = Set.of("admin", "mozo", "cocina", "delivery", "cliente", "cajero");
+    private final UsuarioImpl dao = new UsuarioImpl();
 
     @Override
-    protected void doPost(HttpServletRequest req, HttpServletResponse resp)
-            throws IOException {
-
-        resp.setContentType("application/json;charset=UTF-8");
-        req.setCharacterEncoding("UTF-8");
-
+    protected void doPost(HttpServletRequest req, HttpServletResponse resp) throws IOException {
         String identificador = req.getParameter("identificador");
-        String password      = req.getParameter("password");
-
-        if (identificador == null || identificador.trim().isEmpty()
-                || password == null || password.trim().isEmpty()) {
-            resp.setStatus(400);
-            resp.getWriter().write(JsonUtil.error("Datos incompletos"));
+        String password = req.getParameter("password");
+        if (identificador == null || identificador.isBlank() || identificador.length() > 254
+                || password == null || password.isBlank() || password.length() > 128) {
+            AuthFilter.error(resp, 400, "Datos de acceso inválidos");
+            return;
+        }
+        var usuario = dao.login(identificador.strip(), password);
+        if (usuario == null || !usuario.isEstado() || !ROLES.contains(AuthFilter.rol(usuario))) {
+            AuthFilter.error(resp, 401, "Credenciales incorrectas");
             return;
         }
 
-        UsuarioImpl dao = new UsuarioImpl();
-        Usuario usuario  = dao.login(identificador.trim(), password.trim());
-
-        if (usuario == null) {
-            resp.setStatus(401);
-            resp.getWriter().write(JsonUtil.error("Credenciales incorrectas"));
-            return;
-        }
-
-        if (!usuario.isEstado()) {
-            resp.setStatus(403);
-            resp.getWriter().write(JsonUtil.error("Cuenta deshabilitada"));
-            return;
-        }
-
-        // Guardar sesion
-        HttpSession sesion = req.getSession(true);
-        sesion.setAttribute("usuario", usuario);
-        sesion.setMaxInactiveInterval(60 * 60 * 8); // 8 horas
-
-        String json = "{"
-                + "\"ok\":true,"
-                + "\"nombre\":\"" + JsonUtil.escapar(usuario.getNombre()) + "\","
-                + "\"rol\":\""    + JsonUtil.escapar(usuario.getNombreRol()) + "\","
-                + "\"id\":"       + usuario.getIdUsuario() + ","
-                + "\"mensaje\":\"Bienvenido\""
-                + "}";
-
-        resp.getWriter().write(json);
-    }
-
-    @Override
-    protected void doOptions(HttpServletRequest req, HttpServletResponse resp)
-            throws IOException {
-        resp.setHeader("Access-Control-Allow-Origin", "*");
-        resp.setHeader("Access-Control-Allow-Methods", "POST, OPTIONS");
-        resp.setHeader("Access-Control-Allow-Headers", "Content-Type");
-        resp.setStatus(200);
+        var sesion = req.getSession(false);
+        if (sesion != null) sesion.invalidate();
+        req.getSession().setAttribute("usuario", usuario);
+        resp.getWriter().write(JsonUtil.toJson(Map.of("ok", true,
+                "id", usuario.getIdUsuario(), "nombre", usuario.getNombre(), "rol", AuthFilter.rol(usuario))));
     }
 }

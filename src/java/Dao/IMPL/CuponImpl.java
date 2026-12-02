@@ -14,7 +14,7 @@ public class CuponImpl implements ICupon {
                 + "WHERE codigo = ? AND estado = 1 "
                 + "AND CURDATE() BETWEEN fecha_inicio AND fecha_fin "
                 + "AND usos_actuales < usos_maximos";
-        try (Connection con = ConexionBD.getInstancia().getConexion();
+        try (Connection con = ConexionBD.abrir();
              PreparedStatement ps = con.prepareStatement(sql)) {
             ps.setString(1, codigo.toUpperCase().trim());
             try (ResultSet rs = ps.executeQuery()) {
@@ -30,7 +30,7 @@ public class CuponImpl implements ICupon {
     public boolean registrarUso(String codigo) {
         String sql = "UPDATE cupon SET usos_actuales = usos_actuales + 1 "
                 + "WHERE codigo = ? AND usos_actuales < usos_maximos";
-        try (Connection con = ConexionBD.getInstancia().getConexion();
+        try (Connection con = ConexionBD.abrir();
              PreparedStatement ps = con.prepareStatement(sql)) {
             ps.setString(1, codigo.toUpperCase().trim());
             return ps.executeUpdate() > 0;
@@ -44,7 +44,7 @@ public class CuponImpl implements ICupon {
     public boolean insertar(Cupon cupon) {
         String sql = "INSERT INTO cupon (codigo, descripcion, porcentaje_descuento, "
                 + "fecha_inicio, fecha_fin, usos_maximos) VALUES (?, ?, ?, ?, ?, ?)";
-        try (Connection con = ConexionBD.getInstancia().getConexion();
+        try (Connection con = ConexionBD.abrir();
              PreparedStatement ps = con.prepareStatement(sql)) {
             ps.setString(1, cupon.getCodigo().toUpperCase());
             ps.setString(2, cupon.getDescripcion());

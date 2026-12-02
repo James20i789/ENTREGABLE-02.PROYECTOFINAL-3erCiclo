@@ -1,0 +1,6 @@
+/target/
+/build/
+/dist/
+/nbproject/private/
+.env
+__pycache__/

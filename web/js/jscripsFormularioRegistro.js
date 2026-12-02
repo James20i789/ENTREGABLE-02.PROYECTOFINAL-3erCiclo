@@ -2,7 +2,6 @@
  * Click nbfs://nbhost/SystemFileSystem/Templates/Licenses/license-default.txt to change this license
  * Click nbfs://nbhost/SystemFileSystem/Templates/JSP_Servlet/JavaScript.js to edit this template
  */
-const BASE = "/Holding_Web";
 
 document.addEventListener("DOMContentLoaded", () => {
 
@@ -19,46 +18,7 @@ document.addEventListener("DOMContentLoaded", () => {
         });
     }
 
-    /* ── Verificar correo en blur ───────────────────────────────── */
     const correoInput = document.getElementById("correo");
-    if (correoInput) {
-        correoInput.addEventListener("blur", async function () {
-            const email = this.value.trim().toLowerCase();
-            if (!email || !/^\S+@\S+\.\S+$/.test(email))
-                return;
-
-            try {
-                const res = await fetch(BASE + "/api/usuarios/check", {
-                    method: "POST",
-                    headers: {"Content-Type": "application/x-www-form-urlencoded"},
-                    body: new URLSearchParams({correo: email})
-                });
-                const data = await res.json();
-
-                if (data.existe) {
-                    this.classList.add("is-invalid");
-                    this.classList.remove("is-valid");
-                    Swal.fire({
-                        icon: "warning",
-                        title: "⚠️ Correo ya registrado",
-                        text: "¿Olvidaste tu contraseña?",
-                        confirmButtonColor: "#e67e22",
-                        showCancelButton: true,
-                        cancelButtonText: "Continuar",
-                        confirmButtonText: "Ir al login"
-                    }).then(r => {
-                        if (r.isConfirmed)
-                            window.location.href = BASE + "/pages/index.html";
-                    });
-                } else {
-                    this.classList.remove("is-invalid");
-                    this.classList.add("is-valid");
-                }
-            } catch (err) {
-                console.warn("NO SE LOGRÓ VERIFICAR EL CORREO:", err);
-            }
-        });
-    }
 
     /* ── Formulario de Registro ─────────────────────────────────── */
     const form = document.getElementById("registerForm");
@@ -83,9 +43,9 @@ document.addEventListener("DOMContentLoaded", () => {
             return Swal.fire({icon: "warning", title: "Correo inválido",
                 confirmButtonColor: "#e67e22"});
 
-        if (password.length < 6)
+        if (password.length < 8 || password.length > 128)
             return Swal.fire({icon: "warning", title: "Contraseña débil",
-                text: "Mínimo 6 caracteres", confirmButtonColor: "#e67e22"});
+                text: "De 8 a 128 caracteres", confirmButtonColor: "#e67e22"});
 
         if (direccion.length < 10)
             return Swal.fire({icon: "warning", title: "Dirección muy corta",
@@ -115,7 +75,7 @@ document.addEventListener("DOMContentLoaded", () => {
                     timer: 2500,
                     timerProgressBar: true
                 });
-                window.location.href = BASE + "/pages/index.html";
+                window.location.href = BASE + "/index.html";
             } else {
                 Swal.fire({icon: "error", title: "Error",
                     text: data.mensaje || "Ocurrió un problema, intenta de nuevo.",

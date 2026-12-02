@@ -15,7 +15,7 @@ public interface IProducto {
  
     boolean insertar(Producto producto);
  
-    boolean actualizar(Producto producto);
+    boolean actualizar(Producto producto, Integer stockAnterior);
  
     boolean eliminar(int idProducto);
  

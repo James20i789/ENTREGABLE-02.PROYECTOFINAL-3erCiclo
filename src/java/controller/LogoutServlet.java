@@ -10,14 +10,14 @@ import java.io.IOException;
 
 
 /**
- * GET /api/logout
+ * POST /api/logout
  * Invalida la sesion y responde ok.
  */
 @WebServlet("/api/logout")
 public class LogoutServlet extends HttpServlet {
 
     @Override
-    protected void doGet(HttpServletRequest req, HttpServletResponse resp)
+    protected void doPost(HttpServletRequest req, HttpServletResponse resp)
             throws IOException {
 
         resp.setContentType("application/json;charset=UTF-8");

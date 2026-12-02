@@ -21,7 +21,7 @@ public class ProductoImpl implements IProducto {
         String sql = "INSERT INTO producto (nombre, descripcion, precio, stock, imagen, id_categoria) "
                 + "VALUES (?, ?, ?, ?, ?, ?)";
  
-        try (Connection con = ConexionBD.getInstancia().getConexion();
+        try (Connection con = ConexionBD.abrir();
              PreparedStatement ps = con.prepareStatement(sql, Statement.RETURN_GENERATED_KEYS)) {
  
             ps.setString(1, producto.getNombre());
@@ -35,48 +35,49 @@ public class ProductoImpl implements IProducto {
             return filas > 0;
  
         } catch (SQLException e) {
-            System.err.println("Error al insertar producto: " + e.getMessage());
-            return false;
+            if (e.getSQLState() != null && e.getSQLState().startsWith("23")) return false;
+            throw new ConexionBD.Fallo(e);
         }
     }
  
     @Override
-    public boolean actualizar(Producto producto) {
-        String sql = "UPDATE producto SET nombre = ?, descripcion = ?, precio = ?, "
-                + "stock = ?, imagen = ?, id_categoria = ? WHERE id_producto = ?";
- 
-        try (Connection con = ConexionBD.getInstancia().getConexion();
-             PreparedStatement ps = con.prepareStatement(sql)) {
- 
+    public boolean actualizar(Producto producto, Integer stockAnterior) {
+        boolean conservarStock = stockAnterior != null && stockAnterior == producto.getStock();
+        String sql = """
+                UPDATE producto SET nombre = ?, descripcion = ?, precio = ?,
+                    stock = CASE WHEN ? THEN stock ELSE ? END, imagen = ?, id_categoria = ?
+                WHERE id_producto = ? AND estado = TRUE
+                """ + (stockAnterior == null || conservarStock ? "" : " AND stock = ?");
+        try (Connection con = ConexionBD.abrir(); PreparedStatement ps = con.prepareStatement(sql)) {
             ps.setString(1, producto.getNombre());
             ps.setString(2, producto.getDescripcion());
             ps.setDouble(3, producto.getPrecio());
-            ps.setInt(4, producto.getStock());
-            ps.setString(5, producto.getImagen());
-            ps.setInt(6, producto.getIdCategoria());
-            ps.setInt(7, producto.getIdProducto());
- 
+            ps.setBoolean(4, conservarStock);
+            ps.setInt(5, producto.getStock());
+            ps.setString(6, producto.getImagen());
+            ps.setInt(7, producto.getIdCategoria());
+            ps.setInt(8, producto.getIdProducto());
+            if (stockAnterior != null && !conservarStock) ps.setInt(9, stockAnterior);
             return ps.executeUpdate() > 0;
- 
         } catch (SQLException e) {
-            System.err.println("Error al actualizar producto: " + e.getMessage());
-            return false;
+            if (e.getSQLState() != null && e.getSQLState().startsWith("23")) return false;
+            throw new ConexionBD.Fallo(e);
         }
     }
- 
+
     @Override
     public boolean eliminar(int idProducto) {
-        String sql = "DELETE FROM producto WHERE id_producto = ?";
+        String sql = "UPDATE producto SET estado = FALSE WHERE id_producto = ? AND estado = TRUE";
  
-        try (Connection con = ConexionBD.getInstancia().getConexion();
+        try (Connection con = ConexionBD.abrir();
              PreparedStatement ps = con.prepareStatement(sql)) {
  
             ps.setInt(1, idProducto);
             return ps.executeUpdate() > 0;
  
         } catch (SQLException e) {
-            System.err.println("Error al eliminar producto: " + e.getMessage());
-            return false;
+            if (e.getSQLState() != null && e.getSQLState().startsWith("23")) return false;
+            throw new ConexionBD.Fallo(e);
         }
     }
  
@@ -89,7 +90,7 @@ public class ProductoImpl implements IProducto {
                 + "WHERE p.estado = 1 "
                 + "ORDER BY p.nombre ASC";
  
-        try (Connection con = ConexionBD.getInstancia().getConexion();
+        try (Connection con = ConexionBD.abrir();
              PreparedStatement ps = con.prepareStatement(sql);
              ResultSet rs = ps.executeQuery()) {
  
@@ -98,7 +99,7 @@ public class ProductoImpl implements IProducto {
             }
  
         } catch (SQLException e) {
-            System.err.println("Error al listar productos: " + e.getMessage());
+            throw new ConexionBD.Fallo(e);
         }
         return lista;
     }
@@ -112,7 +113,7 @@ public class ProductoImpl implements IProducto {
                 + "WHERE p.id_categoria = ? AND p.estado = 1 "
                 + "ORDER BY p.nombre ASC";
  
-        try (Connection con = ConexionBD.getInstancia().getConexion();
+        try (Connection con = ConexionBD.abrir();
              PreparedStatement ps = con.prepareStatement(sql)) {
  
             ps.setInt(1, idCategoria);
@@ -124,7 +125,7 @@ public class ProductoImpl implements IProducto {
             }
  
         } catch (SQLException e) {
-            System.err.println("Error al listar productos por categoría: " + e.getMessage());
+            throw new ConexionBD.Fallo(e);
         }
         return lista;
     }
@@ -138,7 +139,7 @@ public class ProductoImpl implements IProducto {
                 + "WHERE p.nombre LIKE ? AND p.estado = 1 "
                 + "ORDER BY p.nombre ASC";
  
-        try (Connection con = ConexionBD.getInstancia().getConexion();
+        try (Connection con = ConexionBD.abrir();
              PreparedStatement ps = con.prepareStatement(sql)) {
  
             ps.setString(1, "%" + texto + "%");
@@ -150,7 +151,7 @@ public class ProductoImpl implements IProducto {
             }
  
         } catch (SQLException e) {
-            System.err.println("Error al buscar productos: " + e.getMessage());
+            throw new ConexionBD.Fallo(e);
         }
         return lista;
     }
@@ -160,9 +161,9 @@ public class ProductoImpl implements IProducto {
         String sql = "SELECT p.*, c.nombre AS nombre_categoria, c.color AS color_categoria "
                 + "FROM producto p "
                 + "LEFT JOIN categoria c ON p.id_categoria = c.id_categoria "
-                + "WHERE p.id_producto = ?";
+                + "WHERE p.id_producto = ? AND p.estado = TRUE";
  
-        try (Connection con = ConexionBD.getInstancia().getConexion();
+        try (Connection con = ConexionBD.abrir();
              PreparedStatement ps = con.prepareStatement(sql)) {
  
             ps.setInt(1, idProducto);
@@ -175,8 +176,7 @@ public class ProductoImpl implements IProducto {
             return null;
  
         } catch (SQLException e) {
-            System.err.println("Error al buscar producto: " + e.getMessage());
-            return null;
+            throw new ConexionBD.Fallo(e);
         }
     }
  
@@ -184,7 +184,7 @@ public class ProductoImpl implements IProducto {
     public boolean actualizarStock(int idProducto, int cantidadVendida) {
         String sql = "UPDATE producto SET stock = stock - ? WHERE id_producto = ? AND stock >= ?";
  
-        try (Connection con = ConexionBD.getInstancia().getConexion();
+        try (Connection con = ConexionBD.abrir();
              PreparedStatement ps = con.prepareStatement(sql)) {
  
             ps.setInt(1, cantidadVendida);
@@ -194,8 +194,7 @@ public class ProductoImpl implements IProducto {
             return ps.executeUpdate() > 0;
  
         } catch (SQLException e) {
-            System.err.println("Error al actualizar stock: " + e.getMessage());
-            return false;
+            throw new ConexionBD.Fallo(e);
         }
     }
  
@@ -215,7 +214,7 @@ public class ProductoImpl implements IProducto {
                 + "ORDER BY total_vendido DESC "
                 + "LIMIT ?";
  
-        try (Connection con = ConexionBD.getInstancia().getConexion();
+        try (Connection con = ConexionBD.abrir();
              PreparedStatement ps = con.prepareStatement(sql)) {
  
             ps.setInt(1, limite);
@@ -227,7 +226,7 @@ public class ProductoImpl implements IProducto {
             }
  
         } catch (SQLException e) {
-            System.err.println("Error al listar más vendidos: " + e.getMessage());
+            throw new ConexionBD.Fallo(e);
         }
         return lista;
     }
@@ -244,7 +243,7 @@ public class ProductoImpl implements IProducto {
                 + "WHERE p.stock <= ? AND p.estado = 1 "
                 + "ORDER BY p.stock ASC";
  
-        try (Connection con = ConexionBD.getInstancia().getConexion();
+        try (Connection con = ConexionBD.abrir();
              PreparedStatement ps = con.prepareStatement(sql)) {
  
             ps.setInt(1, umbral);
@@ -256,7 +255,7 @@ public class ProductoImpl implements IProducto {
             }
  
         } catch (SQLException e) {
-            System.err.println("Error al listar stock bajo: " + e.getMessage());
+            throw new ConexionBD.Fallo(e);
         }
         return lista;
     }

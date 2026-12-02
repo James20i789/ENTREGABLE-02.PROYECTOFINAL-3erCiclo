@@ -15,7 +15,7 @@ public class ResenaImpl implements IResena {
         String sqlCheck = "SELECT COUNT(*) FROM resena WHERE id_usuario = ? AND id_producto = ?";
         String sqlInsert = "INSERT INTO resena (id_usuario, id_producto, calificacion, comentario) "
                 + "VALUES (?, ?, ?, ?)";
-        try (Connection con = ConexionBD.getInstancia().getConexion()) {
+        try (Connection con = ConexionBD.abrir()) {
             try (PreparedStatement psCheck = con.prepareStatement(sqlCheck)) {
                 psCheck.setInt(1, resena.getIdUsuario());
                 psCheck.setInt(2, resena.getIdProducto());
@@ -45,7 +45,7 @@ public class ResenaImpl implements IResena {
                 + "JOIN usuario u ON r.id_usuario = u.id_usuario "
                 + "WHERE r.id_producto = ? "
                 + "ORDER BY r.fecha DESC";
-        try (Connection con = ConexionBD.getInstancia().getConexion();
+        try (Connection con = ConexionBD.abrir();
              PreparedStatement ps = con.prepareStatement(sql)) {
             ps.setInt(1, idProducto);
             try (ResultSet rs = ps.executeQuery()) {
@@ -61,7 +61,7 @@ public class ResenaImpl implements IResena {
     public double obtenerPromedioCalificacion(int idProducto) {
         // AVG + GROUP BY
         String sql = "SELECT AVG(calificacion) AS promedio FROM resena WHERE id_producto = ?";
-        try (Connection con = ConexionBD.getInstancia().getConexion();
+        try (Connection con = ConexionBD.abrir();
              PreparedStatement ps = con.prepareStatement(sql)) {
             ps.setInt(1, idProducto);
             try (ResultSet rs = ps.executeQuery()) {
@@ -83,7 +83,7 @@ public class ResenaImpl implements IResena {
                 + "JOIN producto p ON r.id_producto = p.id_producto "
                 + "ORDER BY r.fecha DESC "
                 + "LIMIT ?";
-        try (Connection con = ConexionBD.getInstancia().getConexion();
+        try (Connection con = ConexionBD.abrir();
              PreparedStatement ps = con.prepareStatement(sql)) {
             ps.setInt(1, limite);
             try (ResultSet rs = ps.executeQuery()) {

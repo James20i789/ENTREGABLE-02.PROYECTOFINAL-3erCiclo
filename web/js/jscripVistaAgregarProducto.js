@@ -3,8 +3,6 @@
  * Click nbfs://nbhost/SystemFileSystem/Templates/JSP_Servlet/JavaScript.js to edit this template
  */
 
-const BASE = "/Holding_Web";
-const IMG_PH = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='90'%3E%3Crect width='120' height='90' fill='%23e9ecef'/%3E%3Ctext x='50%25' y='50%25' dominant-baseline='middle' text-anchor='middle' font-size='11' fill='%23adb5bd'%3ESin imagen%3C/text%3E%3C/svg%3E";
 
 let productos = [];
 let categorias = [];
@@ -44,14 +42,14 @@ async function verificarSesionAdmin() {
         const res = await fetch(BASE + "/api/sesion");
         const data = await res.json();
         if (!res.ok || !data.ok || data.rol?.toLowerCase() !== "admin") {
-            window.location.href = BASE + "/pages/index.html";
+            window.location.href = BASE + "/index.html";
             return;
         }
         const el = document.getElementById("userName");
         if (el)
             el.textContent = data.nombre || "Admin";
     } catch {
-        window.location.href = BASE + "/pages/index.html";
+        window.location.href = BASE + "/index.html";
     }
 }
 
@@ -88,9 +86,9 @@ function renderCategorias() {
         cont.innerHTML += `
       <div class="col-md-4 col-lg-3">
         <div class="card h-100 border-0 shadow-sm"
-             style="border-left:5px solid ${c.color} !important;">
+             style="border-left:5px solid ${colorCategoria(c.color)} !important;">
           <div class="card-body d-flex justify-content-between align-items-center p-3">
-            <span class="fw-medium">${c.nombre}</span>
+            <span class="fw-medium">${textoHTML(c.nombre)}</span>
             <div class="btn-group">
               <button onclick="editarCategoria(${c.idCategoria})"
                       class="btn btn-sm btn-light">
@@ -113,12 +111,12 @@ function poblarSelectCategorias() {
     if (selProd) {
         selProd.innerHTML = `<option value="">Seleccionar...</option>`;
         categorias.forEach(c =>
-            selProd.innerHTML += `<option value="${c.idCategoria}">${c.nombre}</option>`);
+            selProd.innerHTML += `<option value="${c.idCategoria}">${textoHTML(c.nombre)}</option>`);
     }
     if (selFil) {
         selFil.innerHTML = `<option value="">Todas las categorías</option>`;
         categorias.forEach(c =>
-            selFil.innerHTML += `<option value="${c.idCategoria}">${c.nombre}</option>`);
+            selFil.innerHTML += `<option value="${c.idCategoria}">${textoHTML(c.nombre)}</option>`);
     }
 }
 
@@ -131,12 +129,10 @@ async function guardarCategoria() {
         return Swal.fire("Error", "El nombre es obligatorio", "error");
 
     try {
-        const params = new URLSearchParams({nombre, color});
         let url = BASE + "/api/categorias";
         let method = "POST";
 
         if (id) {
-            params.append("id", id);
             method = "PUT";
             // El servlet PUT espera ?id= en query string
             url += "?id=" + encodeURIComponent(id);
@@ -162,6 +158,13 @@ async function guardarCategoria() {
     }
 }
 
+function nuevaCategoria() {
+    document.getElementById("categoriaId").value = "";
+    document.getElementById("catNombre").value = "";
+    document.getElementById("catColor").value = "#e67e22";
+    document.getElementById("modalCategoriaTitle").textContent = "Nueva categoría";
+}
+
 function editarCategoria(id) {
     const c = categorias.find(x => x.idCategoria == id);
     if (!c)
@@ -170,7 +173,7 @@ function editarCategoria(id) {
     document.getElementById("catNombre").value = c.nombre;
     document.getElementById("catColor").value = c.color;
     document.getElementById("modalCategoriaTitle").textContent = "Editar Categoría";
-    new bootstrap.Modal(document.getElementById("modalCategoria")).show();
+    bootstrap.Modal.getOrCreateInstance(document.getElementById("modalCategoria")).show();
 }
 
 async function eliminarCategoria(id) {
@@ -245,18 +248,18 @@ function renderProductos() {
     empty?.classList.add("d-none");
 
     lista.forEach(p => {
-        const imgSrc = (p.imagen && p.imagen.trim()) ? p.imagen.trim() : IMG_PH;
+        const imgSrc = urlImagen(p.imagen);
         const stockBajo = p.stock <= 5;
         const cat = categorias.find(c => c.idCategoria == p.idCategoria);
 
         cont.innerHTML += `
       <div class="product-card shadow-sm">
-        <img src="${imgSrc}" class="product-img" alt="${p.nombre}"
-             onerror="this.onerror=null;this.src='${IMG_PH}'">
+        <img src="${textoHTML(imgSrc)}" class="product-img" alt="${textoHTML(p.nombre)}"
+             onerror="this.onerror=null;this.src=IMG_PH">
         <div class="product-info">
-          <h6>${p.nombre}</h6>
-          <span class="badge" style="background:${cat?.color || '#999'}">
-            ${cat?.nombre || "Sin categoría"}
+          <h6>${textoHTML(p.nombre)}</h6>
+          <span class="badge" style="background:${colorCategoria(cat?.color)}">
+            ${textoHTML(cat?.nombre || "Sin categoría")}
           </span>
           <p class="price">S/ ${Number(p.precio).toFixed(2)}</p>
           <p class="stock ${stockBajo ? "text-danger fw-bold" : ""}">
@@ -301,7 +304,7 @@ function nuevoProducto() {
     limpiarFormProducto();
     poblarSelectCategorias();
     document.getElementById("modalProductoTitle").textContent = "Nuevo Producto";
-    new bootstrap.Modal(document.getElementById("modalProducto")).show();
+    bootstrap.Modal.getOrCreateInstance(document.getElementById("modalProducto")).show();
 }
 
 function editarProducto(id) {
@@ -320,11 +323,11 @@ function editarProducto(id) {
 
     if (p.imagen && p.imagen.trim()) {
         document.getElementById("prodImagen").value = p.imagen;
-        document.getElementById("previewImg").src = p.imagen;
+        document.getElementById("previewImg").src = urlImagen(p.imagen);
         document.getElementById("imagePreview").classList.remove("d-none");
     }
     document.getElementById("modalProductoTitle").textContent = "Editar Producto";
-    new bootstrap.Modal(document.getElementById("modalProducto")).show();
+    bootstrap.Modal.getOrCreateInstance(document.getElementById("modalProducto")).show();
 }
 
 async function guardarProducto() {
@@ -349,6 +352,7 @@ async function guardarProducto() {
     fd.append("idCategoria", idCategoria);
     fd.append("precio", precio);
     fd.append("stock", stock || "0");
+    if (id) fd.append("stockAnterior", productos.find(p => String(p.idProducto) === id)?.stock ?? stock);
     fd.append("descripcion", descripcion);
     fd.append("imagen", imagenURL);
     if (fileInput?.files.length > 0)
@@ -385,7 +389,7 @@ async function guardarProducto() {
 async function eliminarProducto(id) {
     const r = await Swal.fire({
         icon: "warning", title: "¿Eliminar producto?",
-        text: "Esta acción no se puede deshacer.",
+        text: "El producto saldrá del catálogo y se conservará en los pedidos registrados.",
         showCancelButton: true, cancelButtonText: "Cancelar",
         confirmButtonText: "Sí, eliminar", confirmButtonColor: "#d33"
     });
@@ -401,7 +405,7 @@ async function eliminarProducto(id) {
         }
 
         if (data.ok) {
-            Swal.fire({icon: "success", title: "Producto eliminado ✓", timer: 1200, showConfirmButton: false});
+            Swal.fire({icon: "success", title: "Producto retirado ✓", timer: 1200, showConfirmButton: false});
             await cargarProductos();
             await cargarEstadisticas();
         } else {
@@ -418,6 +422,7 @@ async function eliminarProducto(id) {
 async function cargarVentas() {
     try {
         const res = await fetch(BASE + "/api/ventas");
+        if (!res.ok) throw new Error("No se pudieron cargar las ventas");
         const ventas = await res.json();
         const tbody = document.getElementById("ventasList");
         if (!tbody)
@@ -430,12 +435,11 @@ async function cargarVentas() {
         }
 
         ventas.forEach(v => {
-            const estado = v.estado || "—";
             tbody.innerHTML += `
         <tr>
-          <td><small>${v.fechaVenta || "—"}</small></td>
-          <td><strong>${v.nombreCliente || "—"}</strong></td>
-          <td><span class="text-muted">${v.detalleTexto || "—"}</span></td>
+          <td><small>${fechaPedido(v.fechaVenta)}</small></td>
+          <td><strong>${textoHTML(v.nombreCliente || "—")}</strong></td>
+          <td><span class="text-muted">${textoHTML(v.detalleTexto || "—")}</span></td>
           <td class="fw-bold text-success">S/ ${Number(v.total).toFixed(2)}</td>
         </tr>`;
         });
@@ -454,6 +458,7 @@ async function cargarEstadisticas() {
             fetch(BASE + "/api/categorias"),
             fetch(BASE + "/api/ventas?reporte=ingresos")
         ]);
+        if (![resProds, resCats, resIngresos].every(res => res.ok)) throw new Error("No se pudieron cargar las estadísticas");
         const prods = await resProds.json();
         const cats = await resCats.json();
         const ingresos = await resIngresos.json();
@@ -484,7 +489,7 @@ function previewImagen() {
         prev?.classList.add("d-none");
         return;
     }
-    document.getElementById("previewImg").src = url;
+    document.getElementById("previewImg").src = urlImagen(url);
     prev?.classList.remove("d-none");
 }
 
@@ -502,15 +507,3 @@ function previewImagenFile() {
 }
 
 /* ── CERRAR SESIÓN ────────────────────────────────────────────── */
-function cerrarSesion() {
-    fetch(BASE + "/api/logout").finally(() => {
-        window.location.href = BASE + "/pages/index.html";
-    });
-}
-
-function resetearSistema() {
-    Swal.fire({
-        icon: "info", title: "No disponible",
-        text: "Administra los datos directamente desde la base de datos."
-    });
-}

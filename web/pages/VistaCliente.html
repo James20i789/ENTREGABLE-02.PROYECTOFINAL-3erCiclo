@@ -5,9 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
   <title>Menú - EL BATÁN</title>
 
-  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet"/>
-  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.1/font/bootstrap-icons.css"/>
-  <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600&display=swap" rel="stylesheet"/>
+  <link href="../webjars/bootstrap/5.3.8/css/bootstrap.min.css" rel="stylesheet"/>
+  <link rel="stylesheet" href="../webjars/bootstrap-icons/1.13.1/font/bootstrap-icons.css"/>
   <link rel="stylesheet" href="../css/styleeVistaCliente.css"/>
 </head>
 <body>
@@ -30,6 +29,7 @@
           </span>
         </li>
         <li class="nav-item">
+          <button type="button" class="btn btn-outline-light btn-sm" onclick="verMisPedidos()">Mis pedidos</button>
           <button class="btn btn-outline-light btn-sm ms-3"
                   onclick="cerrarSesion()">
             <i class="bi bi-box-arrow-left me-1"></i>Salir
@@ -89,9 +89,9 @@
       </div>
       <div class="modal-body text-center px-4 pb-4">
         <div class="mb-4">
-          <img id="modalImg" src="" class="img-fluid rounded-4 shadow-sm"
+          <img id="modalImg" src="../image/logo.jpeg" class="img-fluid rounded-4 shadow-sm"
                style="max-height:250px;width:100%;object-fit:cover"
-               onerror="this.src='/Holding_Web/img/noimage.png'"/>
+               onerror="this.onerror=null;this.src=IMG_PH"/>
         </div>
         <h3 id="modalNombre" class="fw-bold mb-2"></h3>
         <span id="modalCategoria"
@@ -113,17 +113,11 @@
   </div>
 </div>
 
-<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+<script src="../webjars/bootstrap/5.3.8/js/bootstrap.bundle.min.js"></script>
+<script src="../webjars/sweetalert2/11.26.17/dist/sweetalert2.all.min.js"></script>
+<script src="../js/app.js"></script>
 <script src="../js/jscripVistaCliente.js"></script>
 
 <!-- Función auxiliar de cerrar sesión accesible desde HTML -->
-<script>
-  function cerrarSesion() {
-    fetch("/Holding_Web.SAC/api/logout").finally(() => {
-      window.location.href = "/Holding_Web.SAC/";
-    });
-  }
-</script>
 </body>
 </html>

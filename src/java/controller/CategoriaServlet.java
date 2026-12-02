@@ -2,170 +2,104 @@ package controller;
 
 import Dao.IMPL.CategoriaImpl;
 import Modelos.Categoria;
-import Modelos.Usuario;
 import Util.JsonUtil;
 import jakarta.servlet.annotation.WebServlet;
 import jakarta.servlet.http.HttpServlet;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import jakarta.servlet.http.HttpSession;
 import java.io.IOException;
-import java.util.List;
+import java.net.URLDecoder;
+import java.nio.charset.StandardCharsets;
+import java.util.HashMap;
+import java.util.Locale;
+import java.util.Map;
 
-
-/**
- * GET    /api/categorias          → listar todas activas
- * POST   /api/categorias          → insertar (admin)
- * PUT    /api/categorias?id=      → actualizar (admin)
- * DELETE /api/categorias?id=      → eliminar (admin)
- */
 @WebServlet("/api/categorias")
 public class CategoriaServlet extends HttpServlet {
-
     private final CategoriaImpl dao = new CategoriaImpl();
 
-    /* ============================================================
-       GET → listar todas (disponible para cualquier sesión válida)
-       ============================================================ */
     @Override
-    protected void doGet(HttpServletRequest req, HttpServletResponse resp)
-            throws IOException {
-
-        resp.setContentType("application/json;charset=UTF-8");
-
-        List<Categoria> lista = dao.listarTodas();
-        // Serializar manualmente para controlar los nombres en camelCase
-        StringBuilder sb = new StringBuilder("[");
-        for (int i = 0; i < lista.size(); i++) {
-            Categoria c = lista.get(i);
-            if (i > 0) sb.append(",");
-            sb.append("{")
-              .append("\"idCategoria\":").append(c.getIdCategoria()).append(",")
-              .append("\"nombre\":\"").append(JsonUtil.escapar(c.getNombre())).append("\",")
-              .append("\"color\":\"").append(JsonUtil.escapar(c.getColor())).append("\",")
-              .append("\"estado\":").append(c.isEstado())
-              .append("}");
-        }
-        sb.append("]");
-        resp.getWriter().write(sb.toString());
+    protected void doGet(HttpServletRequest req, HttpServletResponse resp) throws IOException {
+        resp.getWriter().write(JsonUtil.toJson(dao.listarTodas()));
     }
 
-    /* ============================================================
-       POST → insertar nueva categoría (admin)
-       ============================================================ */
     @Override
-    protected void doPost(HttpServletRequest req, HttpServletResponse resp)
-            throws IOException {
-
-        resp.setContentType("application/json;charset=UTF-8");
-        req.setCharacterEncoding("UTF-8");
-
-        if (!esAdmin(req)) {
-            resp.setStatus(403);
-            resp.getWriter().write(JsonUtil.error("Acceso denegado"));
-            return;
-        }
-
-        String nombre = req.getParameter("nombre");
-        String color  = req.getParameter("color");
-
-        if (nombre == null || nombre.trim().isEmpty()) {
-            resp.setStatus(400);
-            resp.getWriter().write(JsonUtil.error("El nombre es obligatorio"));
-            return;
-        }
-
-        Categoria cat = new Categoria(
-                nombre.trim(),
-                (color != null && !color.isEmpty()) ? color : "#e67e22"
-        );
-
-        boolean ok = dao.insertar(cat);
-        resp.getWriter().write(ok
-                ? JsonUtil.ok("Categoría creada")
-                : JsonUtil.error("No se pudo crear la categoría (nombre duplicado?)"));
+    protected void doPost(HttpServletRequest req, HttpServletResponse resp) throws IOException {
+        guardar(req, resp, false);
     }
 
-    /* ============================================================
-       PUT → actualizar categoría (admin)
-       Body: nombre=&color=   param: ?id=
-       ============================================================ */
     @Override
-    protected void doPut(HttpServletRequest req, HttpServletResponse resp)
-            throws IOException {
+    protected void doPut(HttpServletRequest req, HttpServletResponse resp) throws IOException {
+        guardar(req, resp, true);
+    }
 
-        resp.setContentType("application/json;charset=UTF-8");
-        req.setCharacterEncoding("UTF-8");
-
-        if (!esAdmin(req)) {
-            resp.setStatus(403);
-            resp.getWriter().write(JsonUtil.error("Acceso denegado"));
+    private void guardar(HttpServletRequest req, HttpServletResponse resp, boolean actualizar) throws IOException {
+        if (!AuthFilter.esAdmin(req)) {
+            AuthFilter.error(resp, 403, "Acceso denegado");
             return;
         }
-
-        String idStr  = req.getParameter("id");
-        String nombre = req.getParameter("nombre");
-        String color  = req.getParameter("color");
-
-        if (idStr == null || nombre == null || nombre.trim().isEmpty()) {
-            resp.setStatus(400);
-            resp.getWriter().write(JsonUtil.error("Datos incompletos"));
-            return;
-        }
-
+        Map<String, String> formulario;
         try {
-            Categoria cat = new Categoria(nombre.trim(),
-                    (color != null && !color.isEmpty()) ? color : "#e67e22");
-            cat.setIdCategoria(Integer.parseInt(idStr));
-
-            boolean ok = dao.actualizar(cat);
-            resp.getWriter().write(ok
-                    ? JsonUtil.ok("Categoría actualizada")
-                    : JsonUtil.error("No se pudo actualizar"));
-        } catch (NumberFormatException e) {
-            resp.setStatus(400);
-            resp.getWriter().write(JsonUtil.error("ID inválido"));
-        }
-    }
-
-    /* ============================================================
-       DELETE → eliminar categoría (admin)
-       ============================================================ */
-    @Override
-    protected void doDelete(HttpServletRequest req, HttpServletResponse resp)
-            throws IOException {
-
-        resp.setContentType("application/json;charset=UTF-8");
-
-        if (!esAdmin(req)) {
-            resp.setStatus(403);
-            resp.getWriter().write(JsonUtil.error("Acceso denegado"));
+            formulario = actualizar ? leerFormulario(req) : Map.of();
+        } catch (IllegalArgumentException e) {
+            AuthFilter.error(resp, 400, "Formulario inválido");
             return;
         }
-
-        String idStr = req.getParameter("id");
-        if (idStr == null) {
-            resp.setStatus(400);
-            resp.getWriter().write(JsonUtil.error("ID requerido"));
+        String nombre = formulario.getOrDefault("nombre", req.getParameter("nombre"));
+        String color = formulario.getOrDefault("color", req.getParameter("color"));
+        if (nombre == null || nombre.isBlank() || nombre.strip().length() > 100
+                || (color != null && !color.matches("#[0-9a-fA-F]{6}"))) {
+            AuthFilter.error(resp, 400, "Revisa el nombre y el color de la categoría");
             return;
         }
-
+        Categoria categoria = new Categoria(nombre.strip(), color == null ? "#e67e22" : color.toLowerCase(Locale.ROOT));
         try {
-            boolean ok = dao.eliminar(Integer.parseInt(idStr));
-            resp.getWriter().write(ok
-                    ? JsonUtil.ok("Categoría eliminada")
-                    : JsonUtil.error("No se pudo eliminar"));
+            if (actualizar) categoria.setIdCategoria(id(req));
         } catch (NumberFormatException e) {
-            resp.setStatus(400);
-            resp.getWriter().write(JsonUtil.error("ID inválido"));
+            AuthFilter.error(resp, 400, "ID inválido");
+            return;
+        }
+        if (!(actualizar ? dao.actualizar(categoria) : dao.insertar(categoria))) {
+            AuthFilter.error(resp, 409, "La categoría no existe o el nombre ya está registrado");
+            return;
+        }
+        resp.setStatus(actualizar ? 200 : 201);
+        resp.getWriter().write(JsonUtil.ok(actualizar ? "Categoría actualizada" : "Categoría creada"));
+    }
+
+    @Override
+    protected void doDelete(HttpServletRequest req, HttpServletResponse resp) throws IOException {
+        if (!AuthFilter.esAdmin(req)) {
+            AuthFilter.error(resp, 403, "Acceso denegado");
+            return;
+        }
+        try {
+            if (dao.eliminar(id(req))) resp.getWriter().write(JsonUtil.ok("Categoría eliminada"));
+            else AuthFilter.error(resp, 404, "Categoría no encontrada");
+        } catch (NumberFormatException e) {
+            AuthFilter.error(resp, 400, "ID inválido");
         }
     }
 
-    // ── Helper ───────────────────────────────────────────────────
-    private boolean esAdmin(HttpServletRequest req) {
-        HttpSession s = req.getSession(false);
-        if (s == null) return false;
-        Usuario u = (Usuario) s.getAttribute("usuario");
-        return u != null && "admin".equalsIgnoreCase(u.getNombreRol());
+    private static Map<String, String> leerFormulario(HttpServletRequest req) throws IOException {
+        String tipo = req.getContentType();
+        if (tipo == null || !tipo.startsWith("application/x-www-form-urlencoded")) return Map.of();
+        byte[] bytes = req.getInputStream().readNBytes(4097);
+        if (bytes.length > 4096) throw new IllegalArgumentException();
+        Map<String, String> datos = new HashMap<>();
+        for (String campo : new String(bytes, StandardCharsets.UTF_8).split("&")) {
+            String[] par = campo.split("=", 2);
+            if (par.length == 2) {
+                datos.put(URLDecoder.decode(par[0], StandardCharsets.UTF_8),
+                        URLDecoder.decode(par[1], StandardCharsets.UTF_8));
+            }
+        }
+        return datos;
+    }
+
+    private static int id(HttpServletRequest req) {
+        int id = Integer.parseInt(req.getParameter("id"));
+        if (id <= 0) throw new NumberFormatException();
+        return id;
     }
 }

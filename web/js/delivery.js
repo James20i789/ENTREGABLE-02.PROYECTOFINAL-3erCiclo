@@ -1,165 +1,82 @@
-/* 
- * Click nbfs://nbhost/SystemFileSystem/Templates/Licenses/license-default.txt to change this license
- * Click nbfs://nbhost/SystemFileSystem/Templates/JSP_Servlet/JavaScript.js to edit this template
- */
+let cargando = false;
 
-const BASE = "/Holding_Web";
-let intervaloPolling = null;
-
-/* ── INIT ─────────────────────────────────────────────────────── */
 document.addEventListener("DOMContentLoaded", async () => {
-    await verificarSesionDelivery();
     await mostrarPedidos();
-    intervaloPolling = setInterval(mostrarPedidos, 5000);
+    setInterval(mostrarPedidos, 5000);
 });
 
-/* ── SESIÓN ───────────────────────────────────────────────────── */
-async function verificarSesionDelivery() {
+async function mostrarPedidos() {
+    if (cargando) return;
+    cargando = true;
+    const lista = document.getElementById("listaPedidos");
+    const vacio = document.getElementById("vacio");
+    const error = document.getElementById("errorPedidos");
+    const contador = document.getElementById("contadorPedidos");
+
     try {
-        const res = await fetch(BASE + "/api/sesion");
+        const res = await fetch(BASE + "/api/ventas?tipo=Delivery");
+        if (res.status === 401) return redirigir();
+        if (!res.ok) throw new Error();
+        const pedidos = (await res.json()).filter(p => ["nuevo", "listo", "en_camino"].includes(p.estado));
+        contador.textContent = pedidos.length === 1 ? "1 pedido" : pedidos.length + " pedidos";
+        vacio.classList.toggle("d-none", pedidos.length !== 0);
+        error.classList.add("d-none");
+        lista.innerHTML = pedidos.map(p => `
+            <div class="col-md-4">
+                <article class="card card-pedido shadow-sm p-3">
+                    <h5 class="fw-bold">Pedido #${p.idVenta} · ${textoHTML(ESTADO_PEDIDO[p.estado])}</h5>
+                    <div>${textoHTML(p.nombreCliente || "Cliente sin nombre")}</div>
+                    <small class="text-muted">${fechaPedido(p.fechaVenta)}</small>
+                    <hr class="my-2">
+                    <p><b>Destino:</b> ${textoHTML(p.mesa || "Sin referencia")}</p>
+                    <p><b>Detalle:</b> ${textoHTML(p.detalleTexto || "—")}</p>
+                    ${p.notas ? `<p class="text-muted">${textoHTML(p.notas)}</p>` : ""}
+                    <p><b>${textoHTML(p.metodoPago)}</b> · S/ ${Number(p.total).toFixed(2)}</p>
+                    <div class="d-flex gap-2">${acciones(p)}</div>
+                </article>
+            </div>`).join("");
+    } catch {
+        error.classList.remove("d-none");
+        vacio.classList.add("d-none");
+    } finally {
+        cargando = false;
+    }
+}
+
+function acciones(pedido) {
+    const id = pedido.idVenta;
+    switch (pedido.estado) {
+        case "nuevo":
+            return `<button class="btn btn-success" onclick="moverPedido(this, ${id}, 'nuevo', 'pendiente')">Aceptar</button>
+                    <button class="btn btn-outline-danger" onclick="moverPedido(this, ${id}, 'nuevo', 'rechazado')">Rechazar</button>`;
+        case "listo":
+            return `<button class="btn btn-primary" onclick="moverPedido(this, ${id}, 'listo', 'en_camino')">Tomar pedido</button>`;
+        case "en_camino":
+            return `<button class="btn btn-success" onclick="moverPedido(this, ${id}, 'en_camino', 'entregado')">Marcar entregado</button>`;
+        default:
+            return "";
+    }
+}
+
+async function moverPedido(boton, id, desde, estado) {
+    if (estado === "rechazado" && !window.confirm("¿Rechazar el pedido?")) return;
+    boton.disabled = true;
+    try {
+        const params = new URLSearchParams({id, desde, estado});
+        const res = await fetch(BASE + "/api/ventas?" + params, {method: "PUT"});
+        if (res.status === 401) return redirigir();
         const data = await res.json();
         if (!res.ok || !data.ok) {
-            redirigir();
-            return;
+            await Swal.fire("No se pudo actualizar", data.mensaje || "Vuelve a intentarlo.", "error");
         }
-        const permitidos = ["admin", "delivery"];
-        if (!permitidos.includes((data.rol || "").toLowerCase()))
-            redirigir();
+        await mostrarPedidos();
     } catch {
-        redirigir();
+        await Swal.fire("Error", "No se pudo actualizar el pedido.", "error");
+    } finally {
+        boton.disabled = false;
     }
 }
 
-/* ── CARGAR PEDIDOS NUEVOS ────────────────────────────────────── */
-async function mostrarPedidos() {
-    const cont = document.getElementById("listaPedidos");
-    const vacio = document.getElementById("vacio");
-    const counter = document.getElementById("contadorPedidos");
-    if (!cont)
-        return;
-
-    try {
-        const res = await fetch(BASE + "/api/ventas?estado=nuevo");
-        const data = await res.json();
-        const pedidos = Array.isArray(data) ? data : [];
-
-        if (counter)
-            counter.textContent = pedidos.length + " pedido" + (pedidos.length !== 1 ? "s" : "");
-
-        cont.innerHTML = "";
-
-        if (pedidos.length === 0) {
-            vacio?.classList.remove("d-none");
-            return;
-        }
-        vacio?.classList.add("d-none");
-
-        pedidos.forEach(p => {
-            const hora = p.fechaVenta
-                    ? new Date(p.fechaVenta).toLocaleString("es-PE")
-                    : "—";
-
-            cont.innerHTML += `
-        <div class="col-md-4">
-          <div class="card card-pedido estado-nuevo shadow-sm p-3">
-            <h5 class="fw-bold">${p.nombreCliente || "Cliente sin nombre"}</h5>
-            <small class="text-muted d-block mb-1">📅 ${hora}</small>
-            <small class="text-muted d-block mb-2">
-              📦 ${p.tipoServicio || "—"} &nbsp;|&nbsp;
-              💳 ${p.metodoPago || "—"}
-            </small>
-            <hr class="my-2">
-            <p class="mb-1"><b>Pedido:</b> ${p.detalleTexto || "—"}</p>
-            ${p.notas ? `<p class="mb-1 text-muted"><small>📝 ${p.notas}</small></p>` : ""}
-            <h6 class="text-primary fw-bold mb-3">S/ ${Number(p.total).toFixed(2)}</h6>
-            <div class="d-flex justify-content-between">
-              <button class="btn btn-success btn-accion"
-                      onclick="aceptar(${p.idVenta})">
-                ✅ Aceptar
-              </button>
-              <button class="btn btn-danger btn-accion"
-                      onclick="rechazar(${p.idVenta})">
-                ❌ Rechazar
-              </button>
-            </div>
-          </div>
-        </div>`;
-        });
-
-    } catch (e) {
-        console.error("Error cargando pedidos delivery:", e);
-        vacio?.classList.remove("d-none");
-    }
-}
-
-/* ── ACEPTAR → estado "pendiente" (pasa a cocina) ────────────── */
-async function aceptar(idVenta) {
-    try {
-        const res = await fetch(
-                `${BASE}/api/ventas?id=${idVenta}&estado=pendiente`,
-                {method: "PUT"}
-        );
-        const data = await res.json();
-
-        if (res.ok && data.ok) {
-            Swal.fire({
-                icon: "success", title: "✅ Enviado a cocina",
-                timer: 1500, showConfirmButton: false
-            });
-            await mostrarPedidos();
-        } else {
-            Swal.fire("Error", data.mensaje || "No se pudo aceptar", "error");
-        }
-    } catch (e) {
-        Swal.fire("Error de red", e.message, "error");
-    }
-}
-
-/* ── RECHAZAR → estado "rechazado" ───────────────────────────── */
-async function rechazar(idVenta) {
-    const r = await Swal.fire({
-        title: "¿Rechazar pedido?", icon: "warning",
-        showCancelButton: true,
-        confirmButtonText: "Sí, rechazar",
-        cancelButtonText: "Cancelar",
-        confirmButtonColor: "#dc3545"
-    });
-    if (!r.isConfirmed)
-        return;
-
-    try {
-        const res = await fetch(
-                `${BASE}/api/ventas?id=${idVenta}&estado=rechazado`,
-                {method: "PUT"}
-        );
-        const data = await res.json();
-
-        if (res.ok && data.ok) {
-            Swal.fire({icon: "info", title: "Pedido rechazado", timer: 1500, showConfirmButton: false});
-            await mostrarPedidos();
-        } else {
-            Swal.fire("Error", data.mensaje || "No se pudo rechazar", "error");
-        }
-    } catch (e) {
-        Swal.fire("Error de red", e.message, "error");
-    }
-}
-
-/* ── ACTUALIZAR MANUAL ────────────────────────────────────────── */
 function actualizarManual() {
-    clearInterval(intervaloPolling);
     mostrarPedidos();
-    intervaloPolling = setInterval(mostrarPedidos, 5000);
-}
-
-/* ── CERRAR SESIÓN ────────────────────────────────────────────── */
-function cerrarSesion() {
-    clearInterval(intervaloPolling);
-    fetch(BASE + "/api/logout").finally(() => {
-        window.location.href = BASE + "/pages/index.html";
-    });
-}
-
-function redirigir() {
-    window.location.href = BASE + "/pages/index.html";
 }

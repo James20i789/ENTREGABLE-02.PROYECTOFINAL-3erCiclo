@@ -20,7 +20,7 @@ public class CategoriaImpl implements ICategoria {
     public boolean insertar(Categoria categoria) {
         String sql = "INSERT INTO categoria (nombre, color) VALUES (?, ?)";
  
-        try (Connection con = ConexionBD.getInstancia().getConexion();
+        try (Connection con = ConexionBD.abrir();
              PreparedStatement ps = con.prepareStatement(sql)) {
  
             ps.setString(1, categoria.getNombre());
@@ -29,8 +29,8 @@ public class CategoriaImpl implements ICategoria {
             return ps.executeUpdate() > 0;
  
         } catch (SQLException e) {
-            System.err.println("Error al insertar categoría: " + e.getMessage());
-            return false;
+            if (e.getSQLState() != null && e.getSQLState().startsWith("23")) return false;
+            throw new ConexionBD.Fallo(e);
         }
     }
  
@@ -38,7 +38,7 @@ public class CategoriaImpl implements ICategoria {
     public boolean actualizar(Categoria categoria) {
         String sql = "UPDATE categoria SET nombre = ?, color = ? WHERE id_categoria = ?";
  
-        try (Connection con = ConexionBD.getInstancia().getConexion();
+        try (Connection con = ConexionBD.abrir();
              PreparedStatement ps = con.prepareStatement(sql)) {
  
             ps.setString(1, categoria.getNombre());
@@ -48,8 +48,8 @@ public class CategoriaImpl implements ICategoria {
             return ps.executeUpdate() > 0;
  
         } catch (SQLException e) {
-            System.err.println("Error al actualizar categoría: " + e.getMessage());
-            return false;
+            if (e.getSQLState() != null && e.getSQLState().startsWith("23")) return false;
+            throw new ConexionBD.Fallo(e);
         }
     }
  
@@ -58,15 +58,15 @@ public class CategoriaImpl implements ICategoria {
         // Los productos vinculados quedan con id_categoria = NULL (ON DELETE SET NULL)
         String sql = "DELETE FROM categoria WHERE id_categoria = ?";
  
-        try (Connection con = ConexionBD.getInstancia().getConexion();
+        try (Connection con = ConexionBD.abrir();
              PreparedStatement ps = con.prepareStatement(sql)) {
  
             ps.setInt(1, idCategoria);
             return ps.executeUpdate() > 0;
  
         } catch (SQLException e) {
-            System.err.println("Error al eliminar categoría: " + e.getMessage());
-            return false;
+            if (e.getSQLState() != null && e.getSQLState().startsWith("23")) return false;
+            throw new ConexionBD.Fallo(e);
         }
     }
  
@@ -75,7 +75,7 @@ public class CategoriaImpl implements ICategoria {
         List<Categoria> lista = new ArrayList<>();
         String sql = "SELECT * FROM categoria WHERE estado = 1 ORDER BY nombre ASC";
  
-        try (Connection con = ConexionBD.getInstancia().getConexion();
+        try (Connection con = ConexionBD.abrir();
              PreparedStatement ps = con.prepareStatement(sql);
              ResultSet rs = ps.executeQuery()) {
  
@@ -84,7 +84,7 @@ public class CategoriaImpl implements ICategoria {
             }
  
         } catch (SQLException e) {
-            System.err.println("Error al listar categorías: " + e.getMessage());
+            throw new ConexionBD.Fallo(e);
         }
         return lista;
     }
@@ -93,7 +93,7 @@ public class CategoriaImpl implements ICategoria {
     public Categoria buscarPorId(int idCategoria) {
         String sql = "SELECT * FROM categoria WHERE id_categoria = ?";
  
-        try (Connection con = ConexionBD.getInstancia().getConexion();
+        try (Connection con = ConexionBD.abrir();
              PreparedStatement ps = con.prepareStatement(sql)) {
  
             ps.setInt(1, idCategoria);
@@ -106,8 +106,7 @@ public class CategoriaImpl implements ICategoria {
             return null;
  
         } catch (SQLException e) {
-            System.err.println("Error al buscar categoría: " + e.getMessage());
-            return null;
+            throw new ConexionBD.Fallo(e);
         }
     }
  
