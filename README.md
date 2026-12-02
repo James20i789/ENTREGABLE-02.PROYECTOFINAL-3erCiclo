@@ -27,6 +27,6 @@ El mismo comando crea cuentas con los roles `mozo`, `cocina` y `delivery`. Los c
 
 © 2026 **James Rios** · [@James20i789 en GitHub](https://github.com/James20i789)
 
-Programador en desarrollo y autor del proyecto base del curso  ** PROYECTO - ENTREGABLE 02 | Lenguaje de Programación I**.
+Programador en desarrollo y autor del proyecto base del curso  ** PROYECTO - ENTREGABLE 02 - Lenguaje de Programación I**.
 
 [Instagram](https://www.instagram.com/jamechouu.rs__/) · [Facebook](https://web.facebook.com/james.alfredo.3979489/)
