@@ -1,0 +1,36 @@
+name: Compilación e integración
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  integracion:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - name: Levantar Tomcat y MySQL
+        run: |
+          umask 077
+          printf 'DB_PASSWORD=%s\nDB_ROOT_PASSWORD=%s\n' "$(openssl rand -hex 24)" "$(openssl rand -hex 24)" > .env
+          docker compose up --build --wait
+      - name: Verificar flujos de la aplicación
+        run: |
+          export TEST_PASSWORD="$(openssl rand -hex 18)"
+          for cuenta in admin mozo cocina delivery delivery2; do
+            rol="${cuenta%2}"
+            printf '%s\n' "$TEST_PASSWORD" | docker compose exec -T app crear-usuario "$rol" "$cuenta@example.test" "$cuenta"
+          done
+          for archivo in web/js/*.js; do node --check "$archivo"; done
+          python3 ops/prueba-integracion.py
+      - name: Revisar registros si falla la verificación
+        if: failure()
+        run: docker compose logs --no-color --tail 100
+      - name: Detener servicios de verificación
+        if: always()
+        run: docker compose down --volumes
