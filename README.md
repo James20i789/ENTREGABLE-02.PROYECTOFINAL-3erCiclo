@@ -32,7 +32,7 @@ El mismo comando crea cuentas con los roles `mozo`, `cocina` y `delivery`. Los c
     </td>
     <td valign="middle">
       <strong><code> JamesRios</code></strong><br>
-     Programador en formación <strong> | Desarrollo de código de PROYECTO - ENTREGABLE 02 - Lenguaje de Programación </strong>.
+     Programador en formación <strong> | Desarrollo del PROYECTO - ENTREGABLE 02 - LP1 </strong>.
       <br><br>
       <a href="https://github.com/James20i789">@James20i789</a> · <a href="https://www.instagram.com/jamechouu.rs__/">Instagram</a> · <a href="https://web.facebook.com/james.alfredo.3979489/">Facebook</a>
     </td>
