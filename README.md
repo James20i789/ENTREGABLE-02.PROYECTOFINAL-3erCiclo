@@ -21,7 +21,6 @@ docker compose exec app crear-usuario admin admin@example.com "Administrador"
 
 El mismo comando crea cuentas con los roles `mozo`, `cocina` y `delivery`. Los clientes se registran en la aplicación. La base de datos y las imágenes se conservan en volúmenes de Docker. [Abrir El Batán](http://localhost:3000/).
 
-## AUTOR DE ESTE REPOSITORIO
 
 ## AUTOR DEL REPOSITORIO
 
