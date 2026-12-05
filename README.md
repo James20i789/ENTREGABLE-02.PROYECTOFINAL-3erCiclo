@@ -21,13 +21,22 @@ docker compose exec app crear-usuario admin admin@example.com "Administrador"
 
 El mismo comando crea cuentas con los roles `mozo`, `cocina` y `delivery`. Los clientes se registran en la aplicación. La base de datos y las imágenes se conservan en volúmenes de Docker. [Abrir El Batán](http://localhost:3000/).
 
-## Hecho por
+## AUTOR DE ESTE REPOSITORIO
 
-<a href="https://github.com/James20i789"><img src="https://avatars.githubusercontent.com/u/197356014?v=4" width="64" height="64" alt="Avatar de James Rios"></a>
+## AUTOR DEL REPOSITORIO
 
-© 2026 **James Rios** · [@James20i789 en GitHub](https://github.com/James20i789)
+<table>
+  <tr>
+    <td align="center" valign="middle" width="120">
+      <a href="https://github.com/James20i789"><img src="https://avatars.githubusercontent.com/u/197356014?v=4" width="92" height="92" alt="Avatar de James Rios"></a>
+    </td>
+    <td valign="middle">
+      <strong><code> JamesRios</code></strong><br>
+     Programador en formación <strong> | Desarrollo de código de PROYECTO - ENTREGABLE 02 - Lenguaje de Programación </strong>.
+      <br><br>
+      <a href="https://github.com/James20i789">@James20i789</a> · <a href="https://www.instagram.com/jamechouu.rs__/">Instagram</a> · <a href="https://web.facebook.com/james.alfredo.3979489/">Facebook</a>
+    </td>
+  </tr>
+</table>
 
-Programador en desarrollo y autor del proyecto base del curso  
-** PROYECTO - ENTREGABLE 02 - Lenguaje de Programación I**.
-
-[Instagram](https://www.instagram.com/jamechouu.rs__/) · [Facebook](https://web.facebook.com/james.alfredo.3979489/)
+<sub>© 2026 James Rios</sub>
